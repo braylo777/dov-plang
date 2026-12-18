@@ -305,3 +305,44 @@ fn compiled_arithmetic_panics_like_rust() {
         assert!(String::from_utf8_lossy(&out.stderr).starts_with("dov panic: "));
     }
 }
+
+/// Reproducible output: the same source must give byte-identical C every time.
+/// The checker keeps its tables in `HashMap`s, and each new map gets a new hash seed,
+/// so any code path that emits in map iteration order would show up here as a diff.
+#[test]
+fn codegen_is_deterministic() {
+    let mut r = Rng(0x5eed_0008);
+    let mut compiled = 0;
+    for _ in 0..200 {
+        let p = program(&mut r);
+        let a = dovc::compile_to_c(&p).map_err(|d| d.msg);
+        for _ in 0..3 {
+            let b = dovc::compile_to_c(&p).map_err(|d| d.msg);
+            assert_eq!(a, b, "C output differs between runs for:\n{p}");
+        }
+        compiled += a.is_ok() as u32;
+    }
+    assert!(compiled >= 190, "only {compiled} of 200 programs compiled");
+}
+
+/// The same check on the shipped examples, which use agents, generics, enums and FFI.
+#[test]
+fn examples_compile_to_the_same_c_every_time() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut seen = 0;
+    for e in std::fs::read_dir(&dir).unwrap() {
+        let path = e.unwrap().path();
+        if path.extension().and_then(|x| x.to_str()) != Some("dov") {
+            continue;
+        }
+        let src = std::fs::read_to_string(&path).unwrap();
+        let a = dovc::compile_to_c(&src).map_err(|d| d.msg);
+        assert!(a.is_ok(), "{} does not compile: {a:?}", path.display());
+        for _ in 0..5 {
+            let b = dovc::compile_to_c(&src).map_err(|d| d.msg);
+            assert_eq!(a, b, "C output differs between runs for {}", path.display());
+        }
+        seen += 1;
+    }
+    assert!(seen >= 12, "only {seen} examples found");
+}
