@@ -127,7 +127,7 @@ The golden suite (`tests/golden/`): `run/` programs must be fmt-clean and give t
 (or panic stderr); their C is built with `-std=c11 -Wall -Wextra -Werror` and with
 `-fsanitize=address,undefined`. `fail/` programs must give the exact diagnostic. `fmt/` cases check
 the formatter. `DOV_BLESS=1 cargo test --test golden` rewrites expected files (review the diff).
-CI runs everything on macOS and Ubuntu, plus coverage (≥ 90% lines).
+CI runs everything on macOS (Intel) and Ubuntu, plus coverage (≥ 90% lines). A daily run repeats the macOS tests on an Apple chip.
 
 ## Docs
 

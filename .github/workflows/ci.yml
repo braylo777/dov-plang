@@ -7,6 +7,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-26-intel, ubuntu-latest] # Apple chip: apple-mac.yml, daily
     runs-on: ${{ matrix.os }}
     env:
       CARGO_TERM_COLOR: always
@@ -25,7 +26,9 @@ jobs:
       # Fail instead of skipping if a sanitizer runtime is missing.
       DOV_REQUIRE_SAN: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Rust toolchain
         run: |
@@ -74,11 +77,15 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Rust toolchain
         run: |
           rustup toolchain install stable --profile minimal -c llvm-tools-preview
           rustup default stable
-      - uses: taiki-e/install-action@cargo-llvm-cov
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2
+        with:
+          tool: cargo-llvm-cov
       - name: Coverage
         run: cargo llvm-cov --locked --summary-only --fail-under-lines 90

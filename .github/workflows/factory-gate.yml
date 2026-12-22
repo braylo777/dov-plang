@@ -1,0 +1,37 @@
+# Merges a factory pull request only when every check in .github/factory/gate.py passes.
+# Off switch: Settings > Secrets and variables > Actions > Variables > FACTORY_MERGE = off.
+name: factory-gate
+on:
+  issue_comment:
+    types: [created]
+permissions: {}
+concurrency:
+  group: factory-gate
+  cancel-in-progress: false
+jobs:
+  gate:
+    name: factory-gate
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.comment.user.login == github.repository_owner &&
+      startsWith(github.event.comment.body, 'FACTORY-VERDICT: PASS ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    permissions:
+      contents: write # merge and undo
+      pull-requests: write # merge and 1 comment
+      issues: write # comment on the pull request
+      actions: write # start ci.yml on main
+      checks: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          persist-credentials: false
+      - run: python3 -I .github/factory/gate.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+          COMMENT: ${{ github.event.comment.body }}
+          COMMENT_USER: ${{ github.event.comment.user.login }}
+          FACTORY_MERGE: ${{ vars.FACTORY_MERGE }}
