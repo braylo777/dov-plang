@@ -1,0 +1,39 @@
+# Refuses 14 kinds of bad change. Uses the copy of the gate that is on main, so a change can't loosen its own check.
+# Owner switch: Settings > Secrets and variables > Actions > Variables > GATE_ALLOW, for example G09. Empty = no exceptions.
+name: safe-gate
+on:
+  pull_request:
+  push:
+permissions: {}
+jobs:
+  safe-gate:
+    name: safe-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          GATE_ALLOW: ${{ vars.GATE_ALLOW }}
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          G="$RUNNER_TEMP/safe_gate.py"
+          if [ "$EVENT" = "pull_request" ]; then B=$(git rev-parse HEAD^1); T="$B"
+          elif [ "$REF" = "main" ]; then B="$BEFORE"; git cat-file -e "$B^{commit}" 2>/dev/null || B=$(git rev-parse HEAD~1); T="$B"
+          else B=$(git merge-base origin/main HEAD); T=origin/main; fi
+          git show "$T:.github/safe/safe_gate.py" > "$G" 2>/dev/null || cp .github/safe/safe_gate.py "$G"
+          python3 -I "$G" "$B" HEAD
+          if [ "$EVENT" = "push" ] && [ "$REF" = "main" ]; then
+            n=$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" --jq length)
+            [ "$n" -gt 0 ] || { echo "REFUSED G15 main moved without a pull request"; exit 1; }
+          fi
