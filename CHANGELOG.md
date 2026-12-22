@@ -3,6 +3,12 @@
 All notable changes to `.dov` pLang and `dovc`. Versions follow semver; before 1.0, a minor bump
 may break programs (each break is listed here).
 
+## Unreleased
+
+### Changed
+- **Break:** `dovc` rejects bidirectional control characters (U+202A to U+202E, U+2066 to U+2069)
+  anywhere in a source file, also in strings and comments.
+
 ## 0.3.0 — 2026-11-24 (Phase 1: the type core)
 
 ### Added

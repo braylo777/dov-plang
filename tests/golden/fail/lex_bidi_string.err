@@ -1,0 +1,5 @@
+tests/golden/fail/lex_bidi_string.dov:2:13: error: bidirectional control character U+2066
+  |
+2 |     print("x�y");
+  |             ^
+  = hint: remove it: it can make the source display in a different order than it compiles

@@ -1,0 +1,5 @@
+tests/golden/fail/lex_bidi_comment.dov:2:10: error: bidirectional control character U+202E
+  |
+2 |     // a � b
+  |          ^
+  = hint: remove it: it can make the source display in a different order than it compiles
