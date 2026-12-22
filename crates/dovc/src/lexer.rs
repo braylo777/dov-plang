@@ -1,6 +1,6 @@
 //! Lexer: turns `.dov` source text into tokens.
 
-use crate::diag::{Diag, Pos, Result};
+use crate::diag::{is_bidi_control, Diag, Pos, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Tok {
@@ -217,8 +217,28 @@ pub fn lex_file(src: &str, file: u16) -> Result<Vec<Token>> {
     Ok(toks)
 }
 
+/// Refuse bidirectional controls anywhere in the source, also in strings and comments
+/// ("Trojan Source": the text displays in a different order than it compiles).
+fn reject_bidi(src: &str) -> Result<()> {
+    for (n, text) in src.split('\n').enumerate() {
+        if let Some((k, c)) = text.chars().enumerate().find(|(_, c)| is_bidi_control(*c)) {
+            return Err(Diag::new(
+                Pos {
+                    file: 0,
+                    line: n as u32 + 1,
+                    col: k as u32 + 1,
+                },
+                format!("bidirectional control character U+{:04X}", c as u32),
+                "remove it: it can make the source display in a different order than it compiles",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Lex and also keep the line comments (for the formatter).
 pub fn lex_with_comments(src: &str) -> Result<(Vec<Token>, Vec<Comment>)> {
+    reject_bidi(src)?;
     let chars: Vec<char> = src.chars().collect();
     let mut out = Vec::new();
     let mut comments = Vec::new();
@@ -469,6 +489,33 @@ mod tests {
                 col: 3
             }
         );
+    }
+
+    #[test]
+    fn bidi_controls_are_errors_everywhere() {
+        for c in "\u{202A}\u{202B}\u{202C}\u{202D}\u{202E}\u{2066}\u{2067}\u{2068}\u{2069}".chars()
+        {
+            for src in [
+                format!("1\n// {c}"),
+                format!("1\n\"a{c}\""),
+                format!("1\n   {c}"),
+            ] {
+                let d = lex(&src).unwrap_err();
+                assert_eq!(
+                    d.msg,
+                    format!("bidirectional control character U+{:04X}", c as u32)
+                );
+                assert_eq!((d.pos.line, d.pos.col >= 3), (2, true));
+                // The message must not carry the character, or the message itself is reordered.
+                let shown = d.render("f.dov", &src);
+                assert!(
+                    shown.contains('\u{FFFD}') && !shown.contains(c),
+                    "{shown:?}"
+                );
+            }
+        }
+        // Right-to-left text itself needs no control characters and stays legal.
+        assert!(lex("\"\u{05D0}\u{0628}\" // \u{05D0}").is_ok());
     }
 
     #[test]
