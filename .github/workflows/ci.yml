@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-26-intel, ubuntu-latest] # Apple chip: apple-mac.yml, daily
     runs-on: ${{ matrix.os }}
     env:
       CARGO_TERM_COLOR: always

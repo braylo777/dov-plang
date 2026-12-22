@@ -1,0 +1,71 @@
+# Daily run of the Mac tests on an Apple chip. ci.yml tests every change on an Intel Mac, because GitHub
+# often has no Apple-chip Mac free. This run holds up no merge. A failed test opens 1 issue.
+name: apple-mac
+on:
+  schedule:
+    - cron: "41 9 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: apple-mac
+  cancel-in-progress: false
+jobs:
+  test:
+    name: test (Apple chip)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write # open 1 issue
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      # Fail instead of skipping if a sanitizer runtime is missing.
+      DOV_REQUIRE_SAN: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy
+          rustup default stable
+
+      - name: Tool versions
+        run: |
+          rustc --version
+          cargo --version
+          cc --version
+
+      - name: rustfmt
+        run: cargo fmt --all --check
+
+      - name: clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Build (release)
+        run: cargo build --release --locked
+
+      - name: Tests (unit, e2e, property, golden)
+        run: cargo test --locked
+
+      - name: Examples are formatted
+        run: ./target/release/dovc fmt --check examples/*.dov
+
+      - name: Examples match their snapshots
+        run: make examples
+
+      - name: Agent examples under ThreadSanitizer
+        run: make tsan
+
+      - name: README numbers equal results/metrics.json
+        run: python3 scripts/readme_numbers.py --check
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          n=$(gh issue list --repo "$REPO" --state open --search '"apple-mac failed" in:title' --json number --jq length)
+          if [ "$n" = "0" ]; then gh issue create --repo "$REPO" --title "apple-mac failed" --body "Log: $RUN"; fi
