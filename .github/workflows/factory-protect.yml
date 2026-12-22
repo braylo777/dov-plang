@@ -1,0 +1,30 @@
+# Daily look at known holes, live = repo, and up. Opens 1 issue when a check fails. Changes nothing else.
+name: factory-protect
+on:
+  schedule:
+    - cron: "23 10 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: factory-protect
+  cancel-in-progress: false
+jobs:
+  protect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # open 1 issue
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 -I .github/factory/protect.py
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          n=$(gh issue list --repo "$REPO" --state open --search '"factory-protect failed" in:title' --json number --jq length)
+          if [ "$n" = "0" ]; then gh issue create --repo "$REPO" --title "factory-protect failed" --body "Log: $RUN"; fi
