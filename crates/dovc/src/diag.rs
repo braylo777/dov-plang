@@ -70,6 +70,8 @@ impl Diag {
             .take(self.pos.col.saturating_sub(1) as usize)
             .map(|c| if c == '\t' { '\t' } else { ' ' })
             .collect();
+        // Show bidirectional controls as U+FFFD, so they cannot reorder the message itself.
+        let text = text.replace(is_bidi_control, "\u{FFFD}");
         let mut out = self.headline(file);
         out.push_str(&format!(
             "\n{pad} |\n{line_no} | {text}\n{pad} | {caret_pad}^"
@@ -79,6 +81,11 @@ impl Diag {
         }
         out
     }
+}
+
+/// Unicode bidirectional embeddings, overrides and isolates.
+pub fn is_bidi_control(c: char) -> bool {
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 pub type Result<T> = std::result::Result<T, Diag>;

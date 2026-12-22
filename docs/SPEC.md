@@ -27,7 +27,11 @@ immutability · 6 Functions · 7 Statements · 8 Expressions · 9 Integer arithm
   There are no hex, octal or binary literals. A literal is never negative. `-5` is unary minus applied
   to `5`, so `-9223372036854775808` is rejected. Write `-9223372036854775807 - 1`.
 - **String literals**: `"` … `"` on one line. Escapes: `\n` `\t` `\\` `\"` `\0`. Any other escape
-  is an error. Other characters, including raw tabs and non-ASCII text, are taken literally.
+  is an error. Other characters, including raw tabs and non-ASCII text, are taken literally,
+  except bidirectional control characters (below).
+- **Bidirectional control characters** (U+202A to U+202E, U+2066 to U+2069) are an error anywhere in
+  the file, also in strings and comments. They can make the source display in a different order
+  than it compiles. Right-to-left text without these characters is legal.
 - **Operators and punctuation**: `( ) { } [ ] , ; : :: . .. -> => = + - * / % == != < <= > >= && || !`.
   Two-character tokens are matched first. A lone `&` or `|` is an error. Because `>=` is one token,
   write `Option<i64> = x` with a space, not `Option<i64>= x`.
