@@ -18,8 +18,9 @@ behavior on simple mistakes such as integer overflow or an out-of-range index.
 
 .dov keeps the C output and the C interop, and flips those defaults:
 
-- **Immutable by default.** `let` never changes. `var` must be written to allow change. Heap data
-  (string bytes, slice items) never changes after it is made.
+- **Immutable by default.** `let` never changes. `var` must be written to allow change. .dov code
+  cannot change heap data (string bytes, slice items) after it is made. C code gets copies of strings,
+  so a C call that stays inside its buffers cannot change it either.
 - **Agents, not threads.** State lives inside an `agent`. Other code reaches it only by `send`ing a
   message that holds copies of values. Nothing mutable is ever shared, so there are no data races
   and no locks.
@@ -109,7 +110,9 @@ Consequences:
 
 - Handlers never run at the same time, so an agent's fields need no lock.
 - No two agents share mutable state: a message holds copies, and heap data inside is immutable.
-- The same program with the same input prints the same output in the same order.
+- Messages are delivered in the order they were sent, on every run. The output is the same too, unless
+  C calls return other results or the program depends on the unspecified operand order
+  ([SPEC.md §8](SPEC.md#8-expressions)).
 
 The runtime is one thread, so the generated programs are data-race free by construction. CI also
 builds the four agent examples with `-fsanitize=thread` and checks their output
@@ -245,7 +248,8 @@ tests/golden/fail/struct_assign_field_of_let.dov:7:5: error: cannot assign to a 
 
 Unknown names get a "did you mean" hint (edit distance ≤ 2). Every error kind has a golden test in
 `tests/golden/fail/` whose `.err` file holds the exact output; the harness also checks that every
-diagnostic has a position, a caret and a hint. `dovc` reports the first error only.
+diagnostic has a position, a caret and a hint. `dovc check --json` prints the same error as JSON
+(`Sources::json`), and the harness compares the two for every case. `dovc` reports the first error only.
 
 ## 9. Limits and roadmap
 

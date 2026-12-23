@@ -8,6 +8,20 @@ may break programs (each break is listed here).
 ### Changed
 - **Break:** `dovc` rejects bidirectional control characters (U+202A to U+202E, U+2066 to U+2069)
   anywhere in a source file, also in strings and comments.
+- **Break:** `dovc` exits with 2 on an option that the command does not know and on a second file.
+  Before, it ignored them.
+
+### Added
+- `dovc externs FILE` lists each C function that a program calls, with the position of every call.
+- `--allow-extern a,b` on `check`, `emit-c`, `build` and `run`: a call to any other C function is a
+  compile error.
+- `dovc check --json`: errors as a JSON array with file, line, column, message and hint.
+
+### Fixed
+- A C call could change a `let` string. Strings are now copied on the way into `extern "C"` and on
+  the way out.
+- The docs said that the same program with the same input always gives the same output. They now name
+  the two exceptions: C results and the unspecified operand order.
 
 ## 0.3.0 — 2026-11-24 (Phase 1: the type core)
 

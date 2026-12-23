@@ -363,3 +363,147 @@ fn deep_nesting_is_a_diagnostic() {
     let src = format!("agent E {{ on say(n: i64) {{}} }} fn main() {{ let e = spawn E; {sends}}}");
     assert_eq!(check("check", &src), (Some(0), String::new()));
 }
+
+/// (exit code, stdout, stderr) of one `dovc` call.
+fn outcome(args: &[&str]) -> (Option<i32>, String, String) {
+    let o = dovc(args);
+    let text = |b: &[u8]| String::from_utf8_lossy(b).to_string();
+    (o.status.code(), text(&o.stdout), text(&o.stderr))
+}
+
+/// Line 5 calls `labs`; line 6 calls `system`, then `labs`; `srand` is declared, never called.
+const TWO_C_FNS: &str = r#"extern "C" fn labs(x: i64) -> i64;
+extern "C" fn system(cmd: str) -> i64;
+extern "C" fn srand(seed: i64);
+fn main() {
+    print(labs(-1));
+    print(system("echo ran"), labs(-2));
+}
+"#;
+
+#[test]
+fn externs_lists_each_c_function_with_its_calls() {
+    let f = temp_src("two.dov", TWO_C_FNS);
+    let want = format!("labs: {f}:5:11, {f}:6:31\nsystem: {f}:6:11\n");
+    assert_eq!(outcome(&["externs", &f]), (Some(0), want, String::new()));
+    let none = outcome(&["externs", "examples/hello.dov"]);
+    assert_eq!(none, (Some(0), String::new(), String::new()));
+}
+
+/// Calls in imported files, generic functions that nothing calls, `defer` and agents all count.
+#[test]
+fn externs_finds_calls_everywhere() {
+    let lib = temp_src(
+        "lib.dov",
+        "extern \"C\" fn labs(x: i64) -> i64;\nfn unused<T>(t: T) { labs(1); }\n",
+    );
+    let main = Path::new(&lib).with_file_name("main.dov");
+    let src = r#"import "lib.dov";
+extern "C" fn getenv(k: str) -> str;
+extern "C" fn srand(n: i64);
+extern "C" fn rand() -> i64;
+agent A {
+    let home = getenv("HOME");
+    on go() { srand(1); }
+}
+fn main() { defer rand(); }
+"#;
+    std::fs::write(&main, src).unwrap();
+    let main = main.to_str().unwrap();
+    let want =
+        format!("getenv: {main}:6:16\nlabs: {lib}:2:22\nrand: {main}:9:19\nsrand: {main}:7:15\n");
+    assert_eq!(outcome(&["externs", main]), (Some(0), want, String::new()));
+    let (code, _, err) = outcome(&["check", main, "--allow-extern", "getenv,rand,srand"]);
+    assert_eq!(code, Some(1));
+    assert!(err.starts_with(&format!("{lib}:2:22: error: ")), "{err}");
+}
+
+#[test]
+fn externs_reports_errors() {
+    let bad = temp_src("bad.dov", "fn main( {\n");
+    let (code, out, err) = outcome(&["externs", &bad]);
+    assert_eq!((code, out.as_str()), (Some(1), ""));
+    assert!(err.contains("bad.dov:1:10: error: "), "{err}");
+    assert_eq!(outcome(&["externs", "no/such.dov"]).0, Some(2));
+    assert_eq!(outcome(&["externs"]).0, Some(2));
+}
+
+#[test]
+fn allow_extern_stops_the_compile() {
+    let f = temp_src("two.dov", TWO_C_FNS);
+    let exe = Path::new(&f).with_file_name("exe");
+    let exe = exe.to_str().unwrap();
+    for cmd in [&["check"][..], &["emit-c"], &["build", "-o", exe], &["run"]] {
+        let (code, out, err) = outcome(&[cmd, &["--allow-extern", "labs", &f]].concat());
+        assert_eq!((code, out.as_str()), (Some(1), ""), "{cmd:?}: {err}");
+        let head = format!("{f}:6:11: error: C function `system` is not allowed\n");
+        assert!(err.starts_with(&head), "{cmd:?}: {err}");
+        assert!(err.contains(" = hint: remove the call, or add `system`"));
+    }
+    assert!(!Path::new(exe).exists());
+    let (code, out, _) = outcome(&["check", "--json", "--allow-extern", "labs", &f]);
+    assert_eq!(code, Some(1));
+    assert!(out.contains(r#""line":6,"column":11,"message":"C function `system` is not"#));
+}
+
+#[test]
+fn allow_extern_accepts_a_complete_list() {
+    let f = temp_src("two.dov", TWO_C_FNS);
+    // `system` writes through its own stdout; the order against `print` is not fixed.
+    let (code, out, err) = outcome(&["run", &f, "--allow-extern", "labs,system"]);
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    assert!(out.contains("ran\n") && out.contains("02\n"), "{out}");
+    // A name that the program does not call is fine: the list is an upper limit.
+    let ok = outcome(&["check", "--allow-extern", "labs,strlen", "examples/ffi.dov"]);
+    assert_eq!(ok.0, Some(0));
+}
+
+#[test]
+fn empty_allow_extern_list_allows_no_c_call() {
+    let (code, _, err) = outcome(&["check", "--allow-extern", "", "examples/ffi.dov"]);
+    assert_eq!(code, Some(1));
+    assert!(err.contains("C function `labs` is not allowed"), "{err}");
+    let ok = outcome(&["check", "--allow-extern", "", "examples/hello.dov"]);
+    assert_eq!(ok.0, Some(0));
+}
+
+#[test]
+fn bad_options_exit_2() {
+    let f = "examples/ffi.dov";
+    for (args, want) in [
+        (&["check", f, "--allow-extern"][..], "needs a list"),
+        (&["check", "--allow-extern", "labs,", f], "`` is not a C"),
+        (
+            &["check", "--allow-extern", "labs, abs", f],
+            "` abs` is not",
+        ),
+        (&["check", "--allow-extern", "1x", f], "`1x` is not a C"),
+        (&["check", "--allow-extern", f], "is not a C function name"),
+        (
+            &["check", "--allow-extern", "a", "--allow-extern", "b", f],
+            "given twice",
+        ),
+        (&["check", "--allow-extern=labs", f], "unknown option"),
+        (&["run", f, "--alow-extern", "labs"], "unknown option"),
+        (&["build", "--json", f], "unknown option `--json`"),
+        (&["externs", "--allow-extern", "labs", f], "unknown option"),
+        (&["check", f, "examples/hello.dov"], "unexpected argument"),
+        (&["check", "--json"], "usage:"),
+        (&["frob", f], "usage:"),
+    ] {
+        let (code, out, err) = outcome(args);
+        assert_eq!((code, out.as_str()), (Some(2), ""), "{args:?}: {err}");
+        assert!(err.contains(want), "{args:?}: {err}");
+    }
+    assert_eq!(outcome(&["build", f, "-o"]).0, Some(1));
+}
+
+/// The golden `fail` cases check the JSON of every error; this checks the other outcomes.
+#[test]
+fn check_json_without_a_compile_error() {
+    let ok = outcome(&["check", "--json", "examples/ffi.dov"]);
+    assert_eq!(ok, (Some(0), "[]\n".into(), String::new()));
+    let (code, out, err) = outcome(&["check", "--json", "no/such.dov"]);
+    assert_eq!((code, out.as_str()), (Some(2), ""));
+    assert!(err.contains("cannot read no/such.dov"), "{err}");
+}

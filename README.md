@@ -42,7 +42,17 @@ make examples                                         # runs all 12 examples aga
 ```
 
 Commands: `dovc check <file.dov>`, `dovc emit-c <file.dov>`, `dovc build <file.dov> [-o out]`,
-`dovc run <file.dov>`, `dovc fmt [--check] <file.dov>...`.
+`dovc run <file.dov>`, `dovc externs <file.dov>`, `dovc fmt [--check] <file.dov>...`.
+
+See and limit the C calls of a program, and read errors from a script:
+
+```bash
+dovc externs examples/ffi.dov                         # labs: examples/ffi.dov:18:27
+dovc run --allow-extern labs examples/ffi.dov         # a call to any other C function is an error
+dovc check --json examples/ffi.dov                    # [] or [{"file","line","column","message","hint"}]
+```
+
+`--allow-extern` checks names only: an allowed C function can still do anything.
 
 ## The language in one screen (v0.3)
 
@@ -84,22 +94,22 @@ Generated from [`results/metrics.json`](results/metrics.json) by `scripts/readme
 `python3 scripts/readme_numbers.py --write`.
 
 <!-- numbers:start -->
-![tests](https://img.shields.io/badge/tests-383%20passing-brightgreen) ![examples](https://img.shields.io/badge/examples-12-blue) ![deps](https://img.shields.io/badge/dependencies-0-blue) ![version](https://img.shields.io/badge/version-0.3.0-informational)
+![tests](https://img.shields.io/badge/tests-398%20passing-brightgreen) ![examples](https://img.shields.io/badge/examples-12-blue) ![deps](https://img.shields.io/badge/dependencies-0-blue) ![version](https://img.shields.io/badge/version-0.3.0-informational)
 
 | Metric | Value |
 |---|---|
-| Tests passing (`cargo test`) | 383 |
-| Golden cases (run / fail / fmt) | 138 / 150 / 25 |
+| Tests passing (`cargo test`) | 398 |
+| Golden cases (run / fail / fmt) | 140 / 150 / 25 |
 | Examples (`make examples`) | 12 |
 | Crate dependencies | 0 |
-| Rust lines (non-blank, non-comment) | 5095 |
-| Compile time, `dovc emit-c` | 2.67 ms per 1,000 lines (10068 lines) |
-| Kernel `fib`: .dov / hand C | 13.2 ms / 10.6 ms (1.24x) |
-| Kernel `primes`: .dov / hand C | 19.2 ms / 18.6 ms (1.03x) |
-| Kernel `collatz`: .dov / hand C | 117.5 ms / 82.4 ms (1.43x) |
-| Kernel `slices`: .dov / hand C | 18.5 ms / 7.5 ms (2.46x) |
+| Rust lines (non-blank, non-comment) | 5320 |
+| Compile time, `dovc emit-c` | 2.78 ms per 1,000 lines (10068 lines) |
+| Kernel `fib`: .dov / hand C | 14.2 ms / 12.3 ms (1.16x) |
+| Kernel `primes`: .dov / hand C | 20.3 ms / 18.8 ms (1.08x) |
+| Kernel `collatz`: .dov / hand C | 117.3 ms / 84.5 ms (1.39x) |
+| Kernel `slices`: .dov / hand C | 19.8 ms / 7.6 ms (2.62x) |
 
-Measured 2026-11-24T20:45:46Z at `94535e2` on Darwin arm64 Apple M2 Pro with Apple clang version 21.0.0 (clang-2100.1.1.101). Source: [`results/metrics.json`](results/metrics.json).
+Measured 2026-12-23T19:34:17Z at `c2b6c3d` on Darwin arm64 Apple M2 Pro with Apple clang version 21.0.0 (clang-2100.5.3.3). Source: [`results/metrics.json`](results/metrics.json).
 <!-- numbers:end -->
 
 ## Error messages
