@@ -96,6 +96,7 @@ dov_str dov_str_concat(dov_str a, dov_str b);
 dov_str dov_i64_to_str(int64_t v);
 dov_str dov_bool_to_str(bool v);
 dov_str dov_char_of(int64_t c, int32_t line);
+const char *dov_str_to_c(dov_str s);
 dov_str dov_str_from_c(const char *p);
 
 dov_slice dov_slice_lit(int64_t n, size_t size, const void *items);

@@ -41,7 +41,8 @@ Comments: `// ...`. Integers allow `_` separators.
 - `spawn A` allocates agent state and returns a handle (type `A`).
 - `send h.m(args)` copies the arguments into a message and appends it to one global FIFO queue.
 - After `main` returns, the runtime delivers messages in order, one at a time, each to completion.
-- Result: no locks, no data races, and the same program always prints the same output.
+- Result: no locks, no data races, and a fixed delivery order. SPEC.md §11 says when the output is
+  the same on every run.
 - v0.3 plan: N worker threads, one mailbox per agent, same per-agent ordering guarantee.
 
 ## Safety
@@ -55,6 +56,7 @@ Comments: `// ...`. Integers allow `_` separators.
   (C `long`), `bool`, `str` (`const char *`), `()` (void).
 - Generated code includes only `dov_rt.h`, which declares no libc functions, so extern
   declarations cannot clash with headers.
+- C gets and returns copies of strings, so a C call cannot change a `let` string.
 - v0.1 targets LP64 platforms (macOS, Linux 64-bit). A static assert enforces it.
 
 ## Known v0.1 limits

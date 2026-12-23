@@ -1,0 +1,9 @@
+// `l64a` writes each result into the same C buffer. The first `str` must not change.
+extern "C" fn l64a(n: i64) -> str;
+
+fn main() {
+    let a = l64a(1);
+    print(a);
+    let b = l64a(2);
+    print(a, " ", b);
+}

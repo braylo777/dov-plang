@@ -366,8 +366,10 @@ fn main() {
 - **Delivery**: after `main` returns, the runtime takes messages from the front of the queue one at a
   time. It runs each handler to completion before it starts the next. Messages sent by handlers go
   to the end of the queue. The program ends when the queue is empty.
-- Consequences: handlers never run concurrently, there are no locks and no data races, and the same
-  program with the same input always gives the same output.
+- Consequences: handlers never run concurrently, there are no locks and no data races, and messages
+  are always delivered in the order they were sent.
+- A program gives the same output on every run if its C calls return the same results and it does not
+  depend on the unspecified evaluation order (§8). .dov does not check either condition.
 - Agents and messages are never freed. A message's argument block is freed after its handler runs.
 - There is one thread, so the generated programs have no data races by construction; the agent
   examples are also built with `-fsanitize=thread` in CI.
@@ -391,6 +393,9 @@ fn main() {
   with `strlen`; a `NULL` result becomes `""`.
   `long` is 64-bit only on LP64 targets, so the runtime header has a static assert for LP64
   (64-bit macOS and Linux).
+- **Strings are copied both ways.** C gets a copy of each `str` argument, and a `str` result is a copy
+  of the bytes C returned. C can write to its copy, keep the pointer, or reuse its own buffer, and no
+  .dov string changes. A C function that writes outside its copy still has undefined behavior.
 - The emitted C prototype is `R name(T1, T2, …);`, with the name unchanged. The name therefore
   cannot be one of these, and each is a compile error:
   - a C keyword, or `main`;
@@ -404,6 +409,14 @@ fn main() {
   undefined, or a C compile error. Variadic functions such as `printf` cannot be declared.
 - An extern call is an ordinary call expression, and it follows the call rules in §6 and §8.
 - The program is linked with the system C library only.
+- **List the C calls.** `dovc externs FILE` prints one line for each C function that the program calls,
+  sorted by name: `name: file:line:col, …`, with every call. It includes imported files, and functions
+  that nothing calls. A function that is declared but never called is not listed. A program with no C
+  call prints nothing.
+- **Limit the C calls.** `--allow-extern a,b` (on `check`, `emit-c`, `build` and `run`) makes a call to any
+  other C function a compile error at the call. `""` allows none. A name in the list that the program
+  does not call is not an error. Without the option there is no limit. The option checks names only:
+  an allowed C function can do anything.
 
 ## 13. Program execution
 
@@ -416,7 +429,9 @@ fn main() {
    after a panic.
 
 CLI: `dovc check | emit-c | build [-o out] | run <file.dov>`, `dovc fmt [--check] <files…>`,
-`dovc --version`, `dovc --help`. A compile error exits with 1. A usage or I/O error exits with 2.
+`dovc externs <file.dov>` (§12), `dovc --version`, `dovc --help`. Options: `check --json` (§14),
+`--allow-extern <a,b>` (§12). A compile error exits with 1. A usage or I/O error, such as an unknown
+option, exits with 2.
 `dovc run` exits with the program's exit code.
 
 ## 14. Diagnostics
@@ -433,6 +448,10 @@ demo.dov:3:5: error: cannot assign to immutable binding `x`
 
 - The first line, `file:line:col: error: message`, is the stable, machine-readable part. Lines and
   columns are 1-based, and columns count characters. The caret line copies tabs, so it lines up.
+- `dovc check --json` prints a JSON array on stdout: `[]` for a correct program, or one object for each
+  error, on one line:
+  `[{"file":"demo.dov","line":3,"column":5,"message":"cannot assign …","hint":"declare it …"}]`.
+  The exit codes are the same as without `--json`. A usage or I/O error is still text on stderr.
 - `dovc` reports the first error only. An error in an imported file names that file.
 - Every error kind has a golden test in `tests/golden/fail/`, whose `.err` file holds its exact output.
 - Hints may suggest a near name (`did you mean \`total\`?`). The exact hint text is not a stable interface.
@@ -458,7 +477,8 @@ demo.dov:3:5: error: cannot assign to immutable binding `x`
 ## 16. Known limits (v0.3)
 
 - The operand order of binary operators, call arguments and struct literal fields is unspecified (§8).
-- Heap data (string bytes, slice items) and agents are never freed. Long-running programs grow.
+- Heap data (string bytes, slice items) and agents are never freed. Long-running programs grow. Each
+  `str` that crosses into or out of C adds a copy.
 - There are no methods, traits, closures, nested patterns, `for`, `break` or `continue`.
   `match` is a statement, not an expression. Patterns are one level deep.
 - `==` works only on `i64`, `bool` and `str`. Compare structs and enums with `match` or a function.

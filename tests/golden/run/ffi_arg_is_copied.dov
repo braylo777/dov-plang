@@ -1,0 +1,12 @@
+// C gets a copy of each `str` argument, so it cannot change a .dov string.
+extern "C" fn swab(from: str, to: str, n: i64);
+
+fn main() {
+    let built = concat("ab", "cd");
+    let part = built[2..4];
+    let literal = "wxyz";
+    print(built, " ", part, " ", literal);
+    swab("2143", built, 4);
+    swab("2143", literal, 4);
+    print(built, " ", part, " ", literal);
+}

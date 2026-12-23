@@ -10,7 +10,7 @@
 //!   = hint: declare it with `var x` to allow mutation
 //! ```
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Pos {
     /// Index into `Sources` (0 = the built-in prelude).
     pub file: u16,
@@ -31,6 +31,28 @@ impl Sources {
             Some((name, src)) => d.render(name, src),
             None => d.render("<unknown>", ""),
         }
+    }
+
+    /// `file:line:col` of a position.
+    pub fn place(&self, pos: Pos) -> String {
+        format!("{}:{}:{}", self.name(pos), pos.line, pos.col)
+    }
+
+    /// The error as one JSON object on one line.
+    pub fn json(&self, d: &Diag) -> String {
+        format!(
+            r#"{{"file":{},"line":{},"column":{},"message":{},"hint":{}}}"#,
+            json_str(self.name(d.pos)),
+            d.pos.line,
+            d.pos.col,
+            json_str(&d.msg),
+            json_str(&d.hint)
+        )
+    }
+
+    fn name(&self, pos: Pos) -> &str {
+        let file = self.files.get(pos.file as usize);
+        file.map_or("<unknown>", |(name, _)| name)
     }
 }
 
@@ -81,6 +103,24 @@ impl Diag {
         }
         out
     }
+}
+
+/// `s` as a JSON string. Control and bidirectional characters are escaped, so the text
+/// stays on one line and cannot reorder what a terminal shows.
+fn json_str(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c.is_control() || is_bidi_control(c) => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// Unicode bidirectional embeddings, overrides and isolates.
@@ -162,6 +202,14 @@ mod tests {
             "h",
         );
         assert!(d.render("f", "x").contains("9 | \n  | ^"));
+    }
+
+    #[test]
+    fn json_escapes_text() {
+        assert_eq!(
+            json_str("a\"b\\c\n\t\u{202E}é"),
+            r#""a\"b\\c\u000a\u0009\u202eé""#
+        );
     }
 
     #[test]

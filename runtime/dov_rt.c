@@ -1,6 +1,6 @@
 /* .dov pLang runtime v0.3.
  * Agents: one global FIFO mailbox queue, run-to-completion, one thread.
- * Same program + same input = same message order (deterministic).
+ * The delivery order is the send order, so the same sends give the same order.
  * Heap data (string bytes, slice items) is immutable and never freed in v0.3. */
 #include "dov_rt.h"
 
@@ -100,9 +100,13 @@ dov_str dov_char_of(int64_t c, int32_t line) {
     return str_new(&b, 1, "", 0);
 }
 
+/* Strings are copied both ways at the C border: C may write to the bytes it gets, may keep
+ * the pointer after the call, and may reuse the buffer it returns. */
+const char *dov_str_to_c(dov_str s) { return str_new(s.p, s.len, "", 0).p; }
+
 dov_str dov_str_from_c(const char *p) {
     if (!p) return DOV_S("", 0);
-    return (dov_str){p, (int64_t)strlen(p)};
+    return str_new(p, (int64_t)strlen(p), "", 0);
 }
 
 /* ---------- slices ---------- */

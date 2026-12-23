@@ -6,7 +6,7 @@
 
 use crate::ast::*;
 use crate::diag::{closest, Diag, Pos, Result};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// What codegen needs to know about expressions.
 #[derive(Debug, Default, Clone)]
@@ -15,6 +15,8 @@ pub struct Info {
     pub types: HashMap<Pos, Type>,
     /// Type arguments of each call to a generic function, keyed by the call position.
     pub targs: HashMap<Pos, Vec<Type>>,
+    /// Name of the C function at each `extern "C"` call, in source order.
+    pub extern_calls: BTreeMap<Pos, String>,
 }
 
 /// Built-in functions. They cannot be redefined.
@@ -185,6 +187,19 @@ pub struct Checked {
     pub enums: HashMap<String, EnumSig>,
     /// bare variant name -> enum name
     pub bare: HashMap<String, String>,
+}
+
+/// Reject the first call to a C function that is not in `allow`.
+pub fn allow_externs(ck: &Checked, allow: &[&str]) -> Result<()> {
+    let mut calls = ck.info.extern_calls.iter();
+    match calls.find(|(_, name)| !allow.contains(&name.as_str())) {
+        None => Ok(()),
+        Some((pos, name)) => Err(Diag::new(
+            *pos,
+            format!("C function `{name}` is not allowed"),
+            format!("remove the call, or add `{name}` to the `--allow-extern` list"),
+        )),
+    }
 }
 
 pub fn check(prog: &Program) -> Result<Checked> {
@@ -1457,6 +1472,9 @@ impl Checker {
                             "`main` cannot be called",
                             "move the shared code into another function and call that",
                         ));
+                    }
+                    if sig.is_extern {
+                        self.info.extern_calls.insert(e.pos, name.clone());
                     }
                     if tps.is_empty() {
                         self.args(args, &params, name, e.pos)?;

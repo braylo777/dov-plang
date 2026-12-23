@@ -6,7 +6,7 @@
 //!   `-fsanitize=address,undefined` and must give the same result. The source must be `dovc fmt` clean.
 //! - `lib/`: files that run and fail cases import (not cases themselves).
 //! - `fail/NAME.dov`: `dovc check` must exit 1 with exactly the stderr in `NAME.err`
-//!   (position, source line, caret, hint).
+//!   (position, source line, caret, hint). `dovc check --json` must report the same error.
 //! - `fmt/NAME.dov`: `dovc fmt` output must equal `NAME.fmt`, and formatting that is a no-op.
 //!
 //! `DOV_BLESS=1 cargo test --test golden` rewrites the expected files (review the diff!).
@@ -183,6 +183,34 @@ fn fail_case(name: &str) {
     );
     assert!(stderr.contains(" = hint: "), "no hint: {stderr}");
     expect_file(&golden("fail", name, "err"), &stderr);
+    json_matches(&rel, &stderr);
+}
+
+/// `dovc check --json` must give the file, line, column, message and hint of `rendered`.
+fn json_matches(rel: &str, rendered: &str) {
+    let o = Command::new(env!("CARGO_BIN_EXE_dovc"))
+        .args(["check", "--json", rel])
+        .current_dir(root())
+        .output()
+        .unwrap();
+    let (place, msg) = rendered
+        .lines()
+        .next()
+        .unwrap()
+        .split_once(": error: ")
+        .unwrap();
+    let mut place = place.rsplitn(3, ':');
+    let (col, line) = (place.next().unwrap(), place.next().unwrap());
+    let file = place.next().unwrap();
+    let hint = rendered.split_once(" = hint: ").unwrap().1.trim_end();
+    assert_eq!(
+        String::from_utf8_lossy(&o.stdout),
+        format!(
+            "[{{\"file\":{file:?},\"line\":{line},\"column\":{col},\"message\":{msg:?},\"hint\":{hint:?}}}]\n"
+        )
+    );
+    assert_eq!(o.status.code(), Some(1), "{rel}");
+    assert!(o.stderr.is_empty(), "{rel}");
 }
 
 fn fmt_case(name: &str) {

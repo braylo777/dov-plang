@@ -116,6 +116,22 @@ pub fn check_named(src: &str, name: &str) -> (diag::Sources, diag::Result<check:
     (sources, r)
 }
 
+/// Like `check_named`. With `Some(allow)`, a call to a C function outside the list is an error.
+pub fn check_allowed(
+    src: &str,
+    name: &str,
+    allow: Option<&[&str]>,
+) -> (diag::Sources, diag::Result<check::Checked>) {
+    let (sources, r) = check_named(src, name);
+    let r = r.and_then(|ck| {
+        if let Some(allow) = allow {
+            check::allow_externs(&ck, allow)?;
+        }
+        Ok(ck)
+    });
+    (sources, r)
+}
+
 /// Front end only: parse and check (imports resolve relative to the current folder).
 pub fn check_source(src: &str) -> diag::Result<()> {
     check_named(src, "<input>").1.map(|_| ())
@@ -132,12 +148,6 @@ pub fn compile_file(src: &str, file: &str) -> Result<String, String> {
     let (sources, r) = check_named(src, file);
     r.map(|ck| codegen::generate(&ck))
         .map_err(|d| sources.render(&d))
-}
-
-/// Check the file `file` (text `src`); errors are fully rendered.
-pub fn check_file(src: &str, file: &str) -> Result<(), String> {
-    let (sources, r) = check_named(src, file);
-    r.map(|_| ()).map_err(|d| sources.render(&d))
 }
 
 /// Compile `.dov` source to a native binary at `out` with the system C compiler.

@@ -42,7 +42,17 @@ make examples                                         # runs all 12 examples aga
 ```
 
 Commands: `dovc check <file.dov>`, `dovc emit-c <file.dov>`, `dovc build <file.dov> [-o out]`,
-`dovc run <file.dov>`, `dovc fmt [--check] <file.dov>...`.
+`dovc run <file.dov>`, `dovc externs <file.dov>`, `dovc fmt [--check] <file.dov>...`.
+
+See and limit the C calls of a program, and read errors from a script:
+
+```bash
+dovc externs examples/ffi.dov                         # labs: examples/ffi.dov:18:27
+dovc run --allow-extern labs examples/ffi.dov         # a call to any other C function is an error
+dovc check --json examples/ffi.dov                    # [] or [{"file","line","column","message","hint"}]
+```
+
+`--allow-extern` checks names only: an allowed C function can still do anything.
 
 ## The language in one screen (v0.3)
 

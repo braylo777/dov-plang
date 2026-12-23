@@ -924,7 +924,7 @@ impl<'a> Gen<'a> {
                     .map(|a| {
                         let v = self.expr(a);
                         if self.ty_of(a) == Type::Str {
-                            format!("({v}).p")
+                            format!("dov_str_to_c({v})")
                         } else {
                             v
                         }
