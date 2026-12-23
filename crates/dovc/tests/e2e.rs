@@ -312,3 +312,54 @@ fn agent_examples_pass_thread_sanitizer() {
         );
     }
 }
+
+/// Deep source gives a diagnostic with a position (exit 1), not a native stack overflow.
+#[test]
+fn deep_nesting_is_a_diagnostic() {
+    let check = |cmd: &str, src: &str| {
+        let o = dovc(&[cmd, &temp_src("deep.dov", src)]);
+        let err = String::from_utf8_lossy(&o.stderr).to_string();
+        (o.status.code(), err)
+    };
+    // Source `a open*n b close*n c`, and the largest n that compiles.
+    let shapes = [
+        ("fn main() { let x = ", "(", "1", ")", "; }", 126),
+        ("fn main() { let x = ", "- ", "1", "", "; }", 126),
+        ("fn main() { ", "if true { ", "", "}", " }", 127),
+        ("fn main() { ", "defer ", "print(1);", "", " }", 125),
+        (
+            "fn main() { if true {}",
+            " else if true {}",
+            "",
+            "",
+            " }",
+            126,
+        ),
+        ("fn f(a: ", "[", "i64", "]", ") {} fn main() {}", 128),
+        ("fn main() { let x = 1", " + 1", "", "", "; }", 255),
+        ("fn main() { let x = \"a\"", "[0..1]", "", "", "; }", 255),
+    ];
+    for (a, open, b, close, c, max) in shapes {
+        let src = |n| format!("{a}{}{b}{}{c}", open.repeat(n), close.repeat(n));
+        for n in [20_000, max + 1] {
+            for cmd in ["check", "fmt"] {
+                let (code, err) = check(cmd, &src(n));
+                assert_eq!(code, Some(1), "{n} x `{open}`: {err}");
+                assert!(err.contains("nested too deeply"), "{err}");
+                assert!(err.contains("deep.dov:1:"), "{err}");
+            }
+        }
+        let (code, err) = check("emit-c", &src(max));
+        assert_eq!(code, Some(0), "{max} x `{open}`: {err}");
+    }
+    // Chains in parentheses add up: the tree is deep, the source is not.
+    let e = (0..100).fold("1".to_string(), |e, _| {
+        format!("({e}{})", " + 1".repeat(200))
+    });
+    let (code, err) = check("check", &format!("fn main() {{ let x = {e}; }}"));
+    assert_eq!(code, Some(1), "{err}");
+    // Statements side by side do not add up.
+    let sends = "send e.say(1); ".repeat(1000);
+    let src = format!("agent E {{ on say(n: i64) {{}} }} fn main() {{ let e = spawn E; {sends}}}");
+    assert_eq!(check("check", &src), (Some(0), String::new()));
+}

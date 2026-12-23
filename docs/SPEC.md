@@ -467,6 +467,8 @@ demo.dov:3:5: error: cannot assign to immutable binding `x`
   own agent kind, overflow the native stack without a panic message.
 - `extern "C"` prototypes are trusted (§12). Only LP64 targets are supported.
 - Only the first compile error is reported.
+- Statements, `else if` chains, expressions and types nest at most 128 levels together. One expression
+  tree has at most 256 levels; each operator in `a + b + c` adds one. Deeper code is a compile error.
 
 ## 17. Structs
 
