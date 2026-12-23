@@ -16,11 +16,22 @@ pub struct Layout {
     pub break_commas: HashSet<Pos>,
 }
 
+/// Most levels of nested statements, `else if`s, expressions and types. The parser and the later
+/// passes recurse, so the source must not decide how much native stack they use.
+const MAX_DEPTH: usize = 128;
+/// Most levels in one expression tree. `a + b + c` and `a.b[i]` add a level per operator without
+/// nesting in the source. Both limits together fit a 1 MiB stack (the WebAssembly default).
+const MAX_HEIGHT: usize = 256;
+
 pub struct Parser {
     toks: Vec<Token>,
     i: usize,
     /// Inside `if`/`while`/`match` heads a `Name {` is a block, not a struct literal.
     no_struct: bool,
+    /// Open `nested` calls.
+    depth: usize,
+    /// Tallest expression tree parsed since the enclosing `binary` call began.
+    height: usize,
     layout: Layout,
 }
 
@@ -33,6 +44,8 @@ pub fn parse_with_layout(toks: Vec<Token>) -> Result<(Program, Layout)> {
         toks,
         i: 0,
         no_struct: false,
+        depth: 0,
+        height: 0,
         layout: Layout::default(),
     };
     let prog = p.program()?;
@@ -151,6 +164,32 @@ impl Parser {
         r
     }
 
+    fn too_deep(&self, pos: Pos) -> Diag {
+        Diag::new(
+            pos,
+            "this code is nested too deeply",
+            "split it: move the inner part into a `let` or a function",
+        )
+    }
+    /// Run `f` one nesting level deeper.
+    fn nested<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        if self.depth == MAX_DEPTH {
+            return Err(self.too_deep(self.pos()));
+        }
+        self.depth += 1;
+        let r = f(self);
+        self.depth -= 1;
+        r
+    }
+    /// The expression just parsed gets a parent node at `pos`.
+    fn grow(&mut self, pos: Pos) -> Result<()> {
+        self.height += 1;
+        if self.height > MAX_HEIGHT {
+            return Err(self.too_deep(pos));
+        }
+        Ok(())
+    }
+
     fn program(&mut self) -> Result<Program> {
         let mut items = Vec::new();
         while *self.peek() != Tok::Eof {
@@ -219,7 +258,7 @@ impl Parser {
             return Ok(Type::Unit);
         }
         if self.eat(&Tok::LBracket) {
-            let t = self.ty()?;
+            let t = self.nested(Self::ty)?;
             self.expect(Tok::RBracket, "`]` after slice element type")?;
             return Ok(Type::Slice(Box::new(t)));
         }
@@ -229,7 +268,7 @@ impl Parser {
             let lt = self.advance().pos;
             self.layout.angles.insert(lt);
             loop {
-                args.push(self.ty()?);
+                args.push(self.nested(Self::ty)?);
                 if !self.eat(&Tok::Comma) || *self.peek() == Tok::Gt {
                     break;
                 }
@@ -466,7 +505,7 @@ impl Parser {
                         "a block is not closed; add the missing `}`",
                     ));
                 }
-                stmts.push(p.stmt()?);
+                stmts.push(p.nested(Self::stmt)?);
             }
             p.expect(Tok::RBrace, "`}`")?;
             Ok(stmts)
@@ -513,6 +552,7 @@ impl Parser {
             }
             Tok::Send => {
                 self.advance();
+                self.height = 0;
                 let target = self.postfix()?;
                 self.expect(Tok::Dot, "`.` then a handler name after `send <agent>`")?;
                 let (handler, handler_pos) = self.ident("a handler name")?;
@@ -556,7 +596,7 @@ impl Parser {
                 let body = if *self.peek() == Tok::LBrace {
                     self.block()?
                 } else {
-                    vec![self.stmt()?]
+                    vec![self.nested(Self::stmt)?]
                 };
                 StmtKind::Defer(body)
             }
@@ -648,7 +688,7 @@ impl Parser {
             if *self.peek() == Tok::If {
                 let pos = self.pos();
                 Some(vec![Stmt {
-                    kind: self.if_stmt()?,
+                    kind: self.nested(Self::if_stmt)?,
                     pos,
                 }])
             } else {
@@ -676,7 +716,7 @@ impl Parser {
     }
 
     pub fn expr(&mut self) -> Result<Expr> {
-        self.binary(0)
+        self.nested(|p| p.binary(0))
     }
 
     fn binop(t: &Tok) -> Option<(BinOp, u8)> {
@@ -700,6 +740,7 @@ impl Parser {
 
     /// Precedence climbing; all binary operators are left-associative.
     fn binary(&mut self, min: u8) -> Result<Expr> {
+        let outer = std::mem::take(&mut self.height);
         let mut lhs = self.unary()?;
         while let Some((op, prec)) = Self::binop(self.peek()) {
             if prec <= min {
@@ -707,25 +748,29 @@ impl Parser {
             }
             let pos = self.advance().pos;
             let rhs = self.binary(prec)?;
+            self.grow(pos)?;
             lhs = Expr {
                 kind: ExprKind::Binary(op, Box::new(lhs), Box::new(rhs)),
                 pos,
             };
         }
+        self.height = self.height.max(outer);
         Ok(lhs)
     }
 
     fn unary(&mut self) -> Result<Expr> {
         let pos = self.pos();
         if self.eat(&Tok::Minus) {
-            let e = self.unary()?;
+            let e = self.nested(Self::unary)?;
+            self.grow(pos)?;
             return Ok(Expr {
                 kind: ExprKind::Unary(UnOp::Neg, Box::new(e)),
                 pos,
             });
         }
         if self.eat(&Tok::Bang) {
-            let e = self.unary()?;
+            let e = self.nested(Self::unary)?;
+            self.grow(pos)?;
             return Ok(Expr {
                 kind: ExprKind::Unary(UnOp::Not, Box::new(e)),
                 pos,
@@ -745,6 +790,7 @@ impl Parser {
                 {
                     let pos = self.advance().pos;
                     let (f, _) = self.ident("a field name")?;
+                    self.grow(pos)?;
                     e = Expr {
                         kind: ExprKind::Field(Box::new(e), f),
                         pos,
@@ -762,6 +808,7 @@ impl Parser {
                         p.expect(Tok::RBracket, "`]`")?;
                         Ok((a, b))
                     })?;
+                    self.grow(pos)?;
                     e = Expr {
                         kind: match b {
                             None => ExprKind::Index(Box::new(e), Box::new(a)),
@@ -867,6 +914,7 @@ impl Parser {
                 "an expression is a literal, a name, a call, `spawn Agent`, `[...]`, or `( ... )`",
             )),
         };
+        self.grow(pos)?;
         Ok(Expr { kind, pos })
     }
 }
