@@ -6,7 +6,7 @@ Every number below comes from [`results/metrics.json`](../results/metrics.json).
 
 Chapters: 1 Why .dov · 2 Grammar (EBNF) · 3 Types and immutability · 4 Ownership and values ·
 5 The agent model · 6 C11 lowering, a worked example · 7 The compiler pipeline · 8 Diagnostics ·
-9 Limits and roadmap
+9 Limits and roadmap · 10 Related work · 11 Threat model
 
 ---
 
@@ -24,9 +24,10 @@ behavior on simple mistakes such as integer overflow or an out-of-range index.
 - **Agents, not threads.** State lives inside an `agent`. Other code reaches it only by `send`ing a
   message that holds copies of values. Nothing mutable is ever shared, so there are no data races
   and no locks.
-- **No undefined behavior in the language core.** Overflow, division by zero and out-of-bounds
-  indexes stop the program with a clear panic. There is no null: absence is `Option<T>`, failure is
-  `Result<T, E>`.
+- **Checked arithmetic and indexing.** Overflow, division by zero and out-of-bounds indexes stop the
+  program with a clear panic. There is no null: absence is `Option<T>`, failure is `Result<T, E>`.
+  Deep recursion can overflow the native stack. That crashes the program without a panic message
+  ([SPEC.md §16](SPEC.md#16-known-limits-v03)). C code that the program calls follows the rules of C.
 
 The compiler emits readable C11 that any C compiler builds, and `extern "C"` calls libc or any C
 library directly. The compiler is Rust with zero crate dependencies.
@@ -72,8 +73,9 @@ use an operator on a `T`. Each call records its solved type arguments (`Info.tar
 
 Immutability is checked at every assignment. The root of an assignment target (`x` in `x.f.g = v`)
 must be a `var` binding or a `var` field of the current agent. Parameters, `let` bindings,
-`let` fields and `match` bindings cannot be assigned, and slice or string items never can. Each
-`let` is also emitted as a C `const` object, so the C compiler checks the rule a second time.
+`let` fields and `match` bindings cannot be assigned, and slice or string items never can.
+A local let is also a C const; an agent let field is checked by dovc only.
+So the C compiler checks the rule a second time for locals, but not for agent fields.
 
 `match` is checked for exhaustiveness (every variant, or `_`; `true` and `false`; `_` for `i64` and
 `str`) and for unreachable arms. A `match` whose arms all return counts as returning.
@@ -116,7 +118,10 @@ Consequences:
 
 The runtime is one thread, so the generated programs are data-race free by construction. CI also
 builds the four agent examples with `-fsanitize=thread` and checks their output
-(`make tsan`, `agent_examples_pass_thread_sanitizer`). A multi-threaded scheduler is later work; the
+(`make tsan`, `agent_examples_pass_thread_sanitizer`).
+TSan on 1 thread is a smoke test.
+There is no second thread to race with, so a clean run is weak evidence; the argument for no data
+races is the single thread and the copied messages. A multi-threaded scheduler is later work; the
 language rules above were chosen so that it can be added without changing program meaning.
 
 ## 6. C11 lowering, a worked example
@@ -265,3 +270,51 @@ Limits of v0.3 (see [SPEC.md §16](SPEC.md#16-known-limits-v03)):
 Roadmap ([MASTERPLAN.md](MASTERPLAN.md)): memory reclamation that keeps the immutable-heap rule,
 a multi-threaded agent scheduler with the same message semantics, qualified module names,
 methods and traits, `for` loops, and more than one diagnostic per run.
+
+## 10. Related work
+
+- **[Deny Capabilities for Safe, Fast Actors](https://doi.org/10.1145/2824815.2824816)** (Clebsch,
+  Drossopoulou, Blessing, McNeil, 2015) gives the actor language Pony a type system in which a
+  reference states what other aliases are denied, so actors can share memory and still have no data
+  races, checked at compile time. .dov has no reference capabilities: it copies message values, shares
+  only immutable heap data, and runs all agents on one thread.
+- **[Tracking Capabilities for Safer Agents](https://arxiv.org/abs/2603.00991)** (Odersky, Zhao, Xu,
+  Bračevac, Pham, 2026) has AI agents write their tool calls as Scala 3 code with capture checking, so
+  the type system tracks which effects and resources the code can use. In .dov an agent is a state
+  container, not an AI model, and the only effect control is a list of allowed C function names
+  (`--allow-extern`); .dov types do not track effects.
+- **[Verified Low-Level Programming Embedded in F*](https://arxiv.org/abs/1703.00053)** (Protzenko and
+  others, 2017) presents Low\*, a small subset of C embedded in the proof language F\*. Typing gives
+  memory safety, programmers can prove functional correctness, and the translation to C is proved to
+  keep the meaning. .dov also
+  compiles to C, but it has no proofs: it uses run-time checks and tests.
+- **[A Formal Model of Checked C](https://arxiv.org/abs/2201.13394)** (Li, Liu, Postol, Lampropoulos,
+  Van Horn, Hicks, 2022) models Checked C, a C dialect for spatial memory safety, in Coq and proves
+  that a spatial safety error can be blamed on code marked unchecked. .dov is a separate language, not
+  a C dialect; it checks every index at run time, and it has no formal model.
+- **[Towards Understanding the Runtime Performance of Rust](https://par.nsf.gov/biblio/10429295)**
+  (Zhang, Zhang, Portokalidis, Xu, 2023) compares matched Rust and C micro benchmarks and traces most of
+  Rust's extra time to run-time checks and language restrictions. The .dov benchmark is
+  only a few small kernels: `bench/run.py` compares .dov with plain C, C with the same checks, and Rust.
+
+## 11. Threat model
+
+The goal is to stop common mistakes in .dov code from becoming silent memory corruption or data races.
+.dov is not a sandbox: do not use it to run code that you do not trust.
+
+Trusted parts: `dovc`, the C compiler (`cc`) and the system C library, the runtime (`dov_rt.c`,
+`dov_rt.h`), and every C function that the program calls. A bug in one of these can break each control
+below.
+
+| Threat | Control | Not covered |
+|---|---|---|
+| Integer overflow, division by zero | Checked operations; the program panics and exits with 101 | The panic stops the whole program, with all its agents and queued messages |
+| Out-of-bounds index or range | Bounds check on every `x[i]` and `x[a..b]` | Reads and writes inside C functions |
+| Use after free, double free | .dov code has no `free`; heap data and agents are never freed | Memory grows without limit; C functions can free their own pointers wrongly |
+| Data race between agents | One thread, messages hold copies, shared heap data is immutable | Threads that a C function starts |
+| Change of immutable data | `dovc` rejects the assignment; a local `let` is also a C `const`; C gets copies of strings | An agent `let` field has no C `const`; a C function that writes outside its copy |
+| Harmful or unexpected C call | `dovc externs` lists the calls; `--allow-extern` limits the names | What an allowed C function does; a prototype that does not match the C function |
+| Stack exhaustion | A nesting limit for source code in `dovc` | Deep recursion at run time crashes without a panic message |
+| Endless loop or message flood | None | A handler that does not return blocks all agents; the message queue has no limit |
+| Source text that displays in a different order than it compiles | `dovc` rejects bidirectional control characters | Names that look alike; identifiers are ASCII only, but `l` and `1` still look alike |
+| Wrong C from a compiler bug | Golden tests build the C with `-Wall -Wextra -Werror` and run it with ASan and UBSan | No proof that the C has the meaning of the .dov source |

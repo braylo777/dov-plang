@@ -16,12 +16,17 @@ may break programs (each break is listed here).
 - `--allow-extern a,b` on `check`, `emit-c`, `build` and `run`: a call to any other C function is a
   compile error.
 - `dovc check --json`: errors as a JSON array with file, line, column, message and hint.
+- `bench/run.py` times 4 versions of each kernel (.dov, C, C with the same checks, Rust) in 30 interleaved
+  rounds, and saves raw samples, 95% bootstrap intervals and peak memory.
+- `docs/ARCHITECTURE.md`: related work and a threat model.
 
 ### Fixed
 - A C call could change a `let` string. Strings are now copied on the way into `extern "C"` and on
   the way out.
 - The docs said that the same program with the same input always gives the same output. They now name
   the two exceptions: C results and the unspecified operand order.
+- `docs/ARCHITECTURE.md` said that the language core has no undefined behavior and that every `let` is a C
+  `const`. It now names stack overflow and agent `let` fields, and calls the one-thread TSan run a smoke test.
 
 ## 0.3.0 — 2026-11-24 (Phase 1: the type core)
 

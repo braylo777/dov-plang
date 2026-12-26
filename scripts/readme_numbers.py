@@ -10,6 +10,29 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 START, END = "<!-- numbers:start -->", "<!-- numbers:end -->"
 
 
+def kernel_table(runs, kernels):
+    """Median times of the 4 versions and their ratios to plain C with 95% intervals."""
+
+    def cell(r, v):
+        lo, hi = r["ratio_ci95"][v]
+        return f"{r[v + '_ms']} ms, {r['ratios'][v]:.2f}x [{lo:.2f}, {hi:.2f}]"
+
+    rows = [
+        "",
+        f"Kernels: median of {runs} runs, ratio to plain C, and its 95% bootstrap interval.",
+        "",
+        "| Kernel | Plain C | .dov | Checked C | Rust | Peak memory, .dov / plain C |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, r in kernels.items():
+        p = r["peak_kb"]
+        rows.append(
+            f"| `{name}` | {r['c_ms']} ms | {cell(r, 'dov')} | {cell(r, 'c_checked')} | {cell(r, 'rust')} "
+            f"| {p['dov']} KB / {p['c']} KB |"
+        )
+    return rows
+
+
 def render(m):
     b = m.get("bench", {})
     k = b.get("kernels", {})
@@ -31,12 +54,17 @@ def render(m):
     ]
     if c:
         lines.append(f"| Compile time, `dovc emit-c` | {c['ms_per_1k_lines']} ms per 1,000 lines ({c['lines']} lines) |")
-    for name, r in k.items():
-        lines.append(f"| Kernel `{name}`: .dov / hand C | {r['dov_ms']} ms / {r['c_ms']} ms ({r['ratio']}x) |")
+    four = bool(k) and all("ratio_ci95" in r for r in k.values())
+    if four:
+        lines += kernel_table(b["runs"], k)
+    else:  # a bench.json from before the 4-version benchmark
+        for name, r in k.items():
+            lines.append(f"| Kernel `{name}`: .dov / hand C | {r['dov_ms']} ms / {r['c_ms']} ms ({r['ratio']}x) |")
     lines += [
         "",
         f"Measured {m['generated_at']} at `{m['git_sha']}` on {m['machine']}"
         + (f" with {b['cc']}" if b.get("cc") else "")
+        + (f" and {b['rustc']}" if b.get("rustc") else "")
         + ". Source: [`results/metrics.json`](results/metrics.json).",
         END,
     ]

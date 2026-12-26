@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below. It is a preprint and is not peer reviewed."
+title: ".dov pLang (DOV)"
+authors:
+  - family-names: Lopez
+    given-names: Brandon M.
+    affiliation: "Braylo, Inc."
+version: paper-2026-12
+date-released: 2026-12-25
+license:
+  - Apache-2.0
+  - MIT
+url: "https://dov.braylo.si"
+repository-code: "https://github.com/braylo777/dov-plang"
+keywords: [programming language, compiler, C11, immutability, agents]

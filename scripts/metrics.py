@@ -2,7 +2,7 @@
 """Measure the repository and write results/metrics.json.
 
 Runs `cargo test` (counts passing tests), counts examples, golden cases, dependencies and
-Rust lines, and includes results/bench.json (run `make bench` first).
+Rust lines, and includes results/bench.json without its raw samples (run `make bench` first).
 Usage: python3 scripts/metrics.py [--skip-tests]   (DOVC/CARGO_TARGET_DIR are respected)
 """
 import datetime, json, os, re, subprocess, sys
@@ -61,6 +61,8 @@ def main():
         passed, failed = old.get("tests", 0), old.get("tests_failed", 0)
     bench_path = os.path.join(ROOT, "results", "bench.json")
     bench = json.load(open(bench_path)) if os.path.exists(bench_path) else {}
+    for k in bench.get("kernels", {}).values():
+        k.pop("raw_ms", None)  # the raw samples stay in bench.json
     version = re.search(r'^version = "([^"]+)"', open(os.path.join(ROOT, "Cargo.toml")).read(), re.M).group(1)
     m = {
         "version": version,
