@@ -10,41 +10,163 @@
   "loc_rust": 5320,
   "loc_rust_rule": "non-blank, non-comment lines in crates/dovc/src/*.rs",
   "bench": {
+    "runs": 30,
+    "versions": [
+      "dov",
+      "c",
+      "c_checked",
+      "rust"
+    ],
+    "bootstrap": {
+      "resamples": 2000,
+      "seed": 777,
+      "interval": 0.95,
+      "unit": "round"
+    },
     "compile": {
       "lines": 10068,
-      "emit_c_ms": 28.0,
-      "ms_per_1k_lines": 2.78
+      "emit_c_ms": 26.3,
+      "ms_per_1k_lines": 2.61
     },
     "kernels": {
       "fib": {
-        "dov_ms": 14.2,
-        "c_ms": 12.3,
-        "ratio": 1.16,
+        "dov_ms": 14.1,
+        "c_ms": 11.5,
+        "c_checked_ms": 13.8,
+        "rust_ms": 14.5,
+        "ratio": 1.23,
+        "ratios": {
+          "dov": 1.23,
+          "c_checked": 1.203,
+          "rust": 1.261
+        },
+        "ratio_ci95": {
+          "dov": [
+            1.215,
+            1.246
+          ],
+          "c_checked": [
+            1.191,
+            1.214
+          ],
+          "rust": [
+            1.247,
+            1.27
+          ]
+        },
+        "peak_kb": {
+          "dov": 1392,
+          "c": 1360,
+          "c_checked": 1344,
+          "rust": 1552
+        },
         "output": "2178309"
       },
       "primes": {
-        "dov_ms": 20.3,
-        "c_ms": 18.8,
-        "ratio": 1.08,
+        "dov_ms": 17.6,
+        "c_ms": 17.8,
+        "c_checked_ms": 17.6,
+        "rust_ms": 18.1,
+        "ratio": 0.99,
+        "ratios": {
+          "dov": 0.991,
+          "c_checked": 0.988,
+          "rust": 1.019
+        },
+        "ratio_ci95": {
+          "dov": [
+            0.98,
+            1.014
+          ],
+          "c_checked": [
+            0.977,
+            1.0
+          ],
+          "rust": [
+            1.006,
+            1.039
+          ]
+        },
+        "peak_kb": {
+          "dov": 1376,
+          "c": 1360,
+          "c_checked": 1360,
+          "rust": 1552
+        },
         "output": "25997"
       },
       "collatz": {
-        "dov_ms": 117.3,
-        "c_ms": 84.5,
-        "ratio": 1.39,
+        "dov_ms": 112.0,
+        "c_ms": 81.4,
+        "c_checked_ms": 114.8,
+        "rust_ms": 108.4,
+        "ratio": 1.38,
+        "ratios": {
+          "dov": 1.377,
+          "c_checked": 1.41,
+          "rust": 1.332
+        },
+        "ratio_ci95": {
+          "dov": [
+            1.37,
+            1.382
+          ],
+          "c_checked": [
+            1.402,
+            1.416
+          ],
+          "rust": [
+            1.325,
+            1.339
+          ]
+        },
+        "peak_kb": {
+          "dov": 1376,
+          "c": 1344,
+          "c_checked": 1360,
+          "rust": 1552
+        },
         "output": "410011 448"
       },
       "slices": {
-        "dov_ms": 19.8,
-        "c_ms": 7.6,
-        "ratio": 2.62,
+        "dov_ms": 18.4,
+        "c_ms": 7.0,
+        "c_checked_ms": 8.1,
+        "rust_ms": 9.8,
+        "ratio": 2.64,
+        "ratios": {
+          "dov": 2.64,
+          "c_checked": 1.163,
+          "rust": 1.406
+        },
+        "ratio_ci95": {
+          "dov": [
+            2.557,
+            2.809
+          ],
+          "c_checked": [
+            1.094,
+            1.238
+          ],
+          "rust": [
+            1.36,
+            1.469
+          ]
+        },
+        "peak_kb": {
+          "dov": 33696,
+          "c": 19184,
+          "c_checked": 19184,
+          "rust": 19392
+        },
         "output": "2000000 999000000"
       }
     },
     "cc": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
     "machine": "Darwin arm64 Apple M2 Pro"
   },
-  "generated_at": "2026-12-23T19:34:17Z",
-  "git_sha": "c2b6c3d",
+  "generated_at": "2026-12-25T23:46:13Z",
+  "git_sha": "b8ce911",
   "machine": "Darwin arm64 Apple M2 Pro"
 }

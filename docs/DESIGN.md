@@ -31,8 +31,8 @@ primary  = INT | STRING | true | false | IDENT | IDENT "(" args ")" | "spawn" ID
 Comments: `// ...`. Integers allow `_` separators.
 
 ## Immutability
-- `let` bindings, parameters and `let` agent fields cannot be reassigned. The checker rejects it, and
-  codegen also emits `const` so the C compiler agrees.
+- `let` bindings, parameters and `let` agent fields cannot be reassigned. The checker rejects it.
+  For local bindings, codegen also emits `const`, so the C compiler checks them again. Agent fields have no `const`.
 - `var` opts in to mutation. Agent `var` fields can change only inside that agent's own handlers.
 - All v0.1 values (`i64`, `bool`, `str` literals, agent handles) are immutable values, so every
   message is immutable by construction.

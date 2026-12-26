@@ -4,11 +4,13 @@
 
 > **Braylo = creator of .dov pLang; a rewritten C/C++ for modern-day agentic immutability.**
 
+.dov is a new language. Its compiler is written in Rust and emits C11.
+
 `.dov` is a systems language with C-level output and three defaults that C/C++ never had:
 
 - **Immutable by default.** `let` cannot change. `var` can. Mutating a `let` is a compile error.
 - **Agents, not threads.** State lives inside an `agent`. Other code talks to it only by `send`ing immutable messages. No locks, no shared mutation, no data races by construction.
-- **Safe arithmetic, no null.** Overflow, divide-by-zero and out-of-bounds indexes stop the program with a clear panic instead of undefined behavior. Absence is `Option<T>`, failure is `Result<T, E>`.
+- **Safe arithmetic, no null.** Overflow, divide-by-zero and out-of-bounds indexes stop the program with a clear panic instead of undefined behavior. (Deep recursion can still overflow the native stack.) Absence is `Option<T>`, failure is `Result<T, E>`.
 
 It still talks to C directly: `extern "C" fn` calls libc or any C library, and the compiler emits plain C11.
 
@@ -93,6 +95,13 @@ Generated from [`results/metrics.json`](results/metrics.json) by `scripts/readme
 (CI fails if they differ). Regenerate with `make bench metrics` and
 `python3 scripts/readme_numbers.py --write`.
 
+`bench/run.py` times 4 versions of each kernel: `.dov`, plain C, C with the same checks as `.dov`
+(`*_checked.c`), and Rust (`-C opt-level=2 -C overflow-checks=on`). The C versions use `-O2`. After one
+warm-up run it does 30 rounds. Each round runs all 4 versions, one after the other. It reports the
+median time, the ratio to plain C with a 95% bootstrap interval, and the peak memory. All raw samples
+are in [`results/bench.json`](results/bench.json). In `slices`, `.dov` never frees memory; the C and Rust
+versions do.
+
 <!-- numbers:start -->
 ![tests](https://img.shields.io/badge/tests-398%20passing-brightgreen) ![examples](https://img.shields.io/badge/examples-12-blue) ![deps](https://img.shields.io/badge/dependencies-0-blue) ![version](https://img.shields.io/badge/version-0.3.0-informational)
 
@@ -103,13 +112,18 @@ Generated from [`results/metrics.json`](results/metrics.json) by `scripts/readme
 | Examples (`make examples`) | 12 |
 | Crate dependencies | 0 |
 | Rust lines (non-blank, non-comment) | 5320 |
-| Compile time, `dovc emit-c` | 2.78 ms per 1,000 lines (10068 lines) |
-| Kernel `fib`: .dov / hand C | 14.2 ms / 12.3 ms (1.16x) |
-| Kernel `primes`: .dov / hand C | 20.3 ms / 18.8 ms (1.08x) |
-| Kernel `collatz`: .dov / hand C | 117.3 ms / 84.5 ms (1.39x) |
-| Kernel `slices`: .dov / hand C | 19.8 ms / 7.6 ms (2.62x) |
+| Compile time, `dovc emit-c` | 2.61 ms per 1,000 lines (10068 lines) |
 
-Measured 2026-12-23T19:34:17Z at `c2b6c3d` on Darwin arm64 Apple M2 Pro with Apple clang version 21.0.0 (clang-2100.5.3.3). Source: [`results/metrics.json`](results/metrics.json).
+Kernels: median of 30 runs, ratio to plain C, and its 95% bootstrap interval.
+
+| Kernel | Plain C | .dov | Checked C | Rust | Peak memory, .dov / plain C |
+|---|---|---|---|---|---|
+| `fib` | 11.5 ms | 14.1 ms, 1.23x [1.22, 1.25] | 13.8 ms, 1.20x [1.19, 1.21] | 14.5 ms, 1.26x [1.25, 1.27] | 1392 KB / 1360 KB |
+| `primes` | 17.8 ms | 17.6 ms, 0.99x [0.98, 1.01] | 17.6 ms, 0.99x [0.98, 1.00] | 18.1 ms, 1.02x [1.01, 1.04] | 1376 KB / 1360 KB |
+| `collatz` | 81.4 ms | 112.0 ms, 1.38x [1.37, 1.38] | 114.8 ms, 1.41x [1.40, 1.42] | 108.4 ms, 1.33x [1.32, 1.34] | 1376 KB / 1344 KB |
+| `slices` | 7.0 ms | 18.4 ms, 2.64x [2.56, 2.81] | 8.1 ms, 1.16x [1.09, 1.24] | 9.8 ms, 1.41x [1.36, 1.47] | 33696 KB / 19184 KB |
+
+Measured 2026-12-25T23:46:13Z at `b8ce911` on Darwin arm64 Apple M2 Pro with Apple clang version 21.0.0 (clang-2100.5.3.3) and rustc 1.100.0 (0ef1bc386 2026-11-09). Source: [`results/metrics.json`](results/metrics.json).
 <!-- numbers:end -->
 
 ## Error messages
@@ -136,13 +150,13 @@ python3 scripts/readme_numbers.py --check
 The golden suite (`tests/golden/`): `run/` programs must be fmt-clean and give the expected stdout
 (or panic stderr); their C is built with `-std=c11 -Wall -Wextra -Werror` and with
 `-fsanitize=address,undefined`. `fail/` programs must give the exact diagnostic. `fmt/` cases check
-the formatter. `DOV_BLESS=1 cargo test --test golden` rewrites expected files (review the diff).
+the formatter. The agent examples run on one thread, so ThreadSanitizer is only a smoke test there. `DOV_BLESS=1 cargo test --test golden` rewrites expected files (review the diff).
 CI runs everything on macOS (Intel) and Ubuntu, plus coverage (≥ 90% lines). A daily run repeats the macOS tests on an Apple chip.
 
 ## Docs
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ([PDF](docs/ARCHITECTURE.pdf)): why .dov, grammar,
-  types, values, agents, a worked C lowering, the pipeline, diagnostics, limits.
+  types, values, agents, a worked C lowering, the pipeline, diagnostics, limits, related work, threat model.
 - [playground/](playground/): the static playground (`python3 scripts/build_playground.py`, no npm).
 - [docs/SPEC.md](docs/SPEC.md): the v0.3 language specification (grammar + semantics).
 - [docs/DESIGN.md](docs/DESIGN.md), [docs/MASTERPLAN.md](docs/MASTERPLAN.md), [CHANGELOG.md](CHANGELOG.md).
