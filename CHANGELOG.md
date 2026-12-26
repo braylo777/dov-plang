@@ -10,6 +10,8 @@ may break programs (each break is listed here).
   anywhere in a source file, also in strings and comments.
 - **Break:** `dovc` exits with 2 on an option that the command does not know and on a second file.
   Before, it ignored them.
+- `append` writes in place in the C header (`dov_rt.h`), so the C compiler can inline it. Only the copy
+  to a larger buffer is still a call. Results do not change.
 
 ### Added
 - `dovc externs FILE` lists each C function that a program calls, with the position of every call.
@@ -19,8 +21,14 @@ may break programs (each break is listed here).
 - `bench/run.py` times 4 versions of each kernel (.dov, C, C with the same checks, Rust) in 30 interleaved
   rounds, and saves raw samples, 95% bootstrap intervals and peak memory.
 - `docs/ARCHITECTURE.md`: related work and a threat model.
+- Tests for endless loops (`tests/loops.rs`), and 300 generated programs compared with a small interpreter at
+  `-O0`, at `-O2` and with ASan and UBSan (`tests/diff.rs`). The golden tests now also build with `-O2`.
 
 ### Fixed
+- cc could delete a loop that never ends. The program then went on with a wrong result. In our tests this
+  happened to 1 of 3 loops, one that changes only a local number. The C standard allows it for each loop
+  that has a non-constant condition and no side effects. `dovc` now emits `while (true)` with a `break`,
+  and the standard does not allow cc to delete that.
 - A C call could change a `let` string. Strings are now copied on the way into `extern "C"` and on
   the way out.
 - The docs said that the same program with the same input always gives the same output. They now name

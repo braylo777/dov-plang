@@ -653,7 +653,10 @@ impl<'a> Gen<'a> {
             }
             StmtKind::While { cond, body } => {
                 let c = Self::cond(self.expr(cond));
-                self.line(&format!("while ({c}) {{"));
+                // C11 6.8.5p6 lets cc delete an endless `while (c)` that has no side effects.
+                // A constant condition is exempt, so the loop stays.
+                self.line("while (true) {");
+                self.line(&format!("    if (!({c})) break;"));
                 self.block(body);
                 self.line("}");
             }

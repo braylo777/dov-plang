@@ -12,7 +12,7 @@ Chapters: 1 Why .dov · 2 Grammar (EBNF) · 3 Types and immutability · 4 Owners
 
 ## 1. Why .dov
 
-C and C++ give direct control and direct output, but three of their defaults cause most of the
+C and C++ give direct control and direct output, but three of their defaults cause many
 bugs in concurrent systems code: mutable by default, shared memory between threads, and undefined
 behavior on simple mistakes such as integer overflow or an out-of-range index.
 
@@ -315,6 +315,6 @@ below.
 | Change of immutable data | `dovc` rejects the assignment; a local `let` is also a C `const`; C gets copies of strings | An agent `let` field has no C `const`; a C function that writes outside its copy |
 | Harmful or unexpected C call | `dovc externs` lists the calls; `--allow-extern` limits the names | What an allowed C function does; a prototype that does not match the C function |
 | Stack exhaustion | A nesting limit for source code in `dovc` | Deep recursion at run time crashes without a panic message |
-| Endless loop or message flood | None | A handler that does not return blocks all agents; the message queue has no limit |
+| Endless loop or message flood | Loops are kept as written; no time limit | A handler that does not return blocks all agents; the message queue has no limit |
 | Source text that displays in a different order than it compiles | `dovc` rejects bidirectional control characters | Names that look alike; identifiers are ASCII only, but `l` and `1` still look alike |
 | Wrong C from a compiler bug | Golden tests build the C with `-Wall -Wextra -Werror` and run it with ASan and UBSan | No proof that the C has the meaning of the .dov source |

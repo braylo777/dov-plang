@@ -103,27 +103,27 @@ are in [`results/bench.json`](results/bench.json). In `slices`, `.dov` never fre
 versions do.
 
 <!-- numbers:start -->
-![tests](https://img.shields.io/badge/tests-398%20passing-brightgreen) ![examples](https://img.shields.io/badge/examples-12-blue) ![deps](https://img.shields.io/badge/dependencies-0-blue) ![version](https://img.shields.io/badge/version-0.3.0-informational)
+![tests](https://img.shields.io/badge/tests-400%20passing-brightgreen) ![examples](https://img.shields.io/badge/examples-12-blue) ![deps](https://img.shields.io/badge/dependencies-0-blue) ![version](https://img.shields.io/badge/version-0.3.0-informational)
 
 | Metric | Value |
 |---|---|
-| Tests passing (`cargo test`) | 398 |
+| Tests passing (`cargo test`) | 400 |
 | Golden cases (run / fail / fmt) | 140 / 150 / 25 |
 | Examples (`make examples`) | 12 |
 | Crate dependencies | 0 |
-| Rust lines (non-blank, non-comment) | 5320 |
-| Compile time, `dovc emit-c` | 2.61 ms per 1,000 lines (10068 lines) |
+| Rust lines (non-blank, non-comment) | 5321 |
+| Compile time, `dovc emit-c` | 2.56 ms per 1,000 lines (10068 lines) |
 
 Kernels: median of 30 runs, ratio to plain C, and its 95% bootstrap interval.
 
 | Kernel | Plain C | .dov | Checked C | Rust | Peak memory, .dov / plain C |
 |---|---|---|---|---|---|
-| `fib` | 11.5 ms | 14.1 ms, 1.23x [1.22, 1.25] | 13.8 ms, 1.20x [1.19, 1.21] | 14.5 ms, 1.26x [1.25, 1.27] | 1392 KB / 1360 KB |
-| `primes` | 17.8 ms | 17.6 ms, 0.99x [0.98, 1.01] | 17.6 ms, 0.99x [0.98, 1.00] | 18.1 ms, 1.02x [1.01, 1.04] | 1376 KB / 1360 KB |
-| `collatz` | 81.4 ms | 112.0 ms, 1.38x [1.37, 1.38] | 114.8 ms, 1.41x [1.40, 1.42] | 108.4 ms, 1.33x [1.32, 1.34] | 1376 KB / 1344 KB |
-| `slices` | 7.0 ms | 18.4 ms, 2.64x [2.56, 2.81] | 8.1 ms, 1.16x [1.09, 1.24] | 9.8 ms, 1.41x [1.36, 1.47] | 33696 KB / 19184 KB |
+| `fib` | 11.1 ms | 13.9 ms, 1.25x [1.22, 1.27] | 13.5 ms, 1.22x [1.19, 1.24] | 13.9 ms, 1.25x [1.22, 1.28] | 1376 KB / 1360 KB |
+| `primes` | 18.6 ms | 18.3 ms, 0.99x [0.98, 1.00] | 18.3 ms, 0.98x [0.97, 0.99] | 18.9 ms, 1.01x [1.01, 1.03] | 1392 KB / 1360 KB |
+| `collatz` | 83.2 ms | 113.8 ms, 1.37x [1.36, 1.38] | 116.5 ms, 1.40x [1.40, 1.40] | 110.8 ms, 1.33x [1.33, 1.34] | 1392 KB / 1344 KB |
+| `slices` | 7.2 ms | 10.7 ms, 1.49x [1.41, 1.52] | 8.1 ms, 1.13x [1.09, 1.15] | 9.9 ms, 1.38x [1.34, 1.41] | 33696 KB / 19168 KB |
 
-Measured 2026-12-25T23:46:13Z at `b8ce911` on Darwin arm64 Apple M2 Pro with Apple clang version 21.0.0 (clang-2100.5.3.3) and rustc 1.100.0 (0ef1bc386 2026-11-09). Source: [`results/metrics.json`](results/metrics.json).
+Measured 2026-12-26T02:31:27Z at `f93c6ca` on Darwin arm64 Apple M2 Pro with Apple clang version 21.0.0 (clang-2100.5.3.3) and rustc 1.100.0 (0ef1bc386 2026-11-09). Source: [`results/metrics.json`](results/metrics.json).
 <!-- numbers:end -->
 
 ## Error messages
