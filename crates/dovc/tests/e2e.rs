@@ -243,11 +243,12 @@ examples!(
     example_json,
     example_agent_pipeline,
     example_agent_bank,
-    example_agent_pingpong
+    example_agent_pingpong,
+    example_escrow_split
 );
 
 #[test]
-fn there_are_twelve_examples() {
+fn there_are_thirteen_examples() {
     let n = std::fs::read_dir(root().join("examples"))
         .unwrap()
         .filter(|e| {
@@ -256,7 +257,7 @@ fn there_are_twelve_examples() {
             n.ends_with(".dov") && !n.starts_with("._")
         })
         .count();
-    assert_eq!(n, 12);
+    assert_eq!(n, 13);
 }
 
 /// The agent examples also run under ThreadSanitizer (skipped where TSan is unavailable,

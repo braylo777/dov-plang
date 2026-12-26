@@ -1,0 +1,14 @@
+// escrow_split.dov — split the price of a vehicle escrow. All amounts are whole cents.
+// The seller gets the total minus the fee. A wrong fee stops the program: no amount comes out.
+fn seller_cents(total: i64, fee: i64) -> i64 {
+    if fee < 0 || fee >= total {
+        panic("the fee must be 0 or more and under the total");
+    }
+    return total - fee;
+}
+
+fn main() {
+    let total = 1385000;
+    let fee = 29900;
+    print(total, " - ", fee, " = ", seller_cents(total, fee));
+}

@@ -21,6 +21,9 @@ may break programs (each break is listed here).
 - `bench/run.py` times 4 versions of each kernel (.dov, C, C with the same checks, Rust) in 30 interleaved
   rounds, and saves raw samples, 95% bootstrap intervals and peak memory.
 - `docs/ARCHITECTURE.md`: related work and a threat model.
+- `examples/escrow_split.dov`: the price split of a vehicle escrow, equal to the same rule in Rust in 10,000 seeded cases.
+- `runtime/dov_rt_sbf.c` and `examples/solana-split`: a .dov function inside a Solana test program, checked on a local
+  validator (`results/solana.json`). Only checked arithmetic and `panic` work there.
 - Tests for endless loops (`tests/loops.rs`), and 300 generated programs compared with a small interpreter at
   `-O0`, at `-O2` and with ASan and UBSan (`tests/diff.rs`). The golden tests now also build with `-O2`.
 
