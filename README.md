@@ -123,7 +123,7 @@ Kernels: median of 30 runs, ratio to plain C, and its 95% bootstrap interval.
 | `collatz` | 83.2 ms | 113.8 ms, 1.37x [1.36, 1.38] | 116.5 ms, 1.40x [1.40, 1.40] | 110.8 ms, 1.33x [1.33, 1.34] | 1392 KB / 1344 KB |
 | `slices` | 7.2 ms | 10.7 ms, 1.49x [1.41, 1.52] | 8.1 ms, 1.13x [1.09, 1.15] | 9.9 ms, 1.38x [1.34, 1.41] | 33696 KB / 19168 KB |
 
-Measured 2026-12-26T02:31:27Z at `bf7b550` on Darwin arm64 Apple M2 Pro with Apple clang version 21.0.0 (clang-2100.5.3.3) and rustc 1.100.0 (0ef1bc386 2026-11-09). Source: [`results/metrics.json`](results/metrics.json).
+Measured 2026-12-26T02:31:27Z at `f93c6ca` on Darwin arm64 Apple M2 Pro with Apple clang version 21.0.0 (clang-2100.5.3.3) and rustc 1.100.0 (0ef1bc386 2026-11-09). Source: [`results/metrics.json`](results/metrics.json).
 <!-- numbers:end -->
 
 ## Error messages
