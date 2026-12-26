@@ -370,7 +370,7 @@ fn main() {
   are always delivered in the order they were sent.
 - A program gives the same output on every run if its C calls return the same results and it does not
   depend on the unspecified evaluation order (§8). .dov does not check either condition.
-- Agents and messages are never freed. A message's argument block is freed after its handler runs.
+- Agents are never freed. A message is freed after its handler runs.
 - There is one thread, so the generated programs have no data races by construction; the agent
   examples are also built with `-fsanitize=thread` in CI.
 
@@ -484,7 +484,8 @@ demo.dov:3:5: error: cannot assign to immutable binding `x`
 - `==` works only on `i64`, `bool` and `str`. Compare structs and enums with `match` or a function.
 - Imports merge everything into one namespace; there are no qualified names or visibility rules.
 - There is one global queue and one thread. Deep recursion, and a field initializer that spawns its
-  own agent kind, overflow the native stack without a panic message.
+  own agent kind, overflow the native stack without a panic message and can lose output that is not
+  yet written.
 - `extern "C"` prototypes are trusted (§12). Only LP64 targets are supported.
 - Only the first compile error is reported.
 - Statements, `else if` chains, expressions and types nest at most 128 levels together. One expression

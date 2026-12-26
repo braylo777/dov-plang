@@ -101,8 +101,19 @@ dov_str dov_str_from_c(const char *p);
 
 dov_slice dov_slice_lit(int64_t n, size_t size, const void *items);
 dov_slice dov_range(dov_slice s, int64_t a, int64_t b, int32_t line);
-dov_slice dov_append(dov_slice s, size_t size, const void *item);
+dov_slice dov_append_grow(dov_slice s, size_t size, const void *item);
 dov_slice dov_concat(dov_slice a, dov_slice b, size_t size);
+
+/* Append in place when this view ends where the buffer's written items end:
+ * no other view can see the new slot, so nothing visible changes. */
+static inline dov_slice dov_append(dov_slice s, size_t size, const void *item) {
+    if (s.buf && s.off + s.len == s.buf->used && s.buf->used < s.buf->cap) {
+        __builtin_memcpy((char *)s.buf->data + (size_t)s.buf->used * size, item, size);
+        s.buf->used++;
+        return (dov_slice){s.buf, s.off, s.len + 1};
+    }
+    return dov_append_grow(s, size, item);
+}
 
 void dov_print_i64(int64_t v);
 void dov_print_bool(bool v);

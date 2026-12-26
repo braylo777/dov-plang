@@ -2,7 +2,8 @@
 //!
 //! - `run/NAME.dov`: compile to C, build it with `cc -std=c11 -Wall -Wextra -Werror`, run it, and
 //!   compare stdout with `NAME.stdout`. If `NAME.stderr` exists the program must exit 101 (panic)
-//!   with exactly that stderr. When the C compiler supports it, the same C is also built with
+//!   with exactly that stderr. The C is built with -O1 and with -O2, the level of `dovc build`.
+//!   When the C compiler supports it, the same C is also built with
 //!   `-fsanitize=address,undefined` and must give the same result. The source must be `dovc fmt` clean.
 //! - `lib/`: files that run and fail cases import (not cases themselves).
 //! - `fail/NAME.dov`: `dovc check` must exit 1 with exactly the stderr in `NAME.err`
@@ -128,7 +129,11 @@ fn run_case(name: &str) {
     std::fs::write(dir.join("dov_rt.c"), dovc::RUNTIME_C).unwrap();
     std::fs::write(dir.join("prog.c"), c).unwrap();
 
-    let mut builds = vec![("strict", build_and_run(&dir, "strict", &[]))];
+    let mut builds = vec![
+        ("strict", build_and_run(&dir, "strict", &[])),
+        // `dovc build` uses -O2, so test that too. The last -O flag wins.
+        ("O2", build_and_run(&dir, "O2", &["-O2"])),
+    ];
     if sanitizers() {
         builds.push(("asan-ubsan", build_and_run(&dir, "san", SAN)));
     }

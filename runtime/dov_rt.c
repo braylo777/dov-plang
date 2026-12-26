@@ -136,14 +136,8 @@ dov_slice dov_range(dov_slice s, int64_t a, int64_t b, int32_t line) {
     return (dov_slice){s.buf, s.off + a, b - a};
 }
 
-dov_slice dov_append(dov_slice s, size_t size, const void *item) {
-    /* In place when this view ends where the buffer's written items end:
-     * no other view can see the new slot, so nothing visible changes. */
-    if (s.buf && s.off + s.len == s.buf->used && s.buf->used < s.buf->cap) {
-        memcpy((char *)s.buf->data + (size_t)s.buf->used * size, item, size);
-        s.buf->used++;
-        return (dov_slice){s.buf, s.off, s.len + 1};
-    }
+/* The slow path of `dov_append` (in dov_rt.h): copy the items to a larger buffer. */
+dov_slice dov_append_grow(dov_slice s, size_t size, const void *item) {
     dov_buf *b = buf_new(s.len * 2, size);
     if (s.len) memcpy(b->data, items(s, size), (size_t)s.len * size);
     memcpy((char *)b->data + (size_t)s.len * size, item, size);
