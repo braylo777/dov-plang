@@ -126,6 +126,12 @@ Kernels: median of 30 runs, ratio to plain C, and its 95% bootstrap interval.
 Measured 2026-12-26T18:30:38Z at `8385895` on Darwin arm64 Apple M2 Pro with Apple clang version 21.0.0 (clang-2100.5.3.3) and rustc 1.100.0 (0ef1bc386 2026-11-09). Source: [`results/metrics.json`](results/metrics.json).
 <!-- numbers:end -->
 
+## Example: a sale split on a local Solana validator (2026-12-26)
+- **Result:** [escrow_split.dov](examples/escrow_split.dov) splits a sale in whole cents. It equals the Rust version on 10,000 cases, and 100 of 100 splits land on a local validator.
+- **Cost:** 171 compute units, next to 170 for Rust. It is not faster.
+- **Limit:** not audited, and not on devnet or mainnet. CI does not build `examples/solana-split`.
+- **Build:** `cargo-build-sbf --tools-version v1.59`. Results: [results/solana.json](results/solana.json).
+
 ## Error messages
 
 Every compile error shows where it is (including which imported file), the source line, a caret
