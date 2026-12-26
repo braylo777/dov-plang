@@ -1,0 +1,46 @@
+{
+  "what": "seller_cents of examples/escrow_split.dov in a Solana test program, against the same rule in Rust",
+  "where": "throwaway local validator; not devnet, not mainnet; the program moves no money",
+  "command": "node examples/solana-split/check.mjs PROGRAM.so results/solana.json",
+  "validator": "solana-test-validator 4.1.2 (src:182084b8; feat:c763ae0a, client:Agave)",
+  "splits_equal": "100 of 100",
+  "bad_fee": {
+    "total": 1385000,
+    "fee": 1385001,
+    "transaction": "failed",
+    "error": {
+      "InstructionError": [
+        0,
+        "ProgramFailedToComplete"
+      ]
+    },
+    "logs": [
+      "Program PROGRAM invoke [1]",
+      "Program log: the fee must be 0 or more and under the total",
+      "Program log: 0x0, 0x0, 0x0, 0x0, 0x5",
+      "Program PROGRAM consumed 274 of 200000 compute units",
+      "Program PROGRAM failed: SBF program panicked"
+    ]
+  },
+  "compute_units_per_transaction": {
+    ".dov": {
+      "median": 171,
+      "min": 171,
+      "max": 171
+    },
+    "rust": {
+      "median": 170,
+      "min": 170,
+      "max": 170
+    },
+    "no split": {
+      "median": 162,
+      "min": 162,
+      "max": 162
+    }
+  },
+  "compute_units_over_no_split": {
+    ".dov": 9,
+    "rust": 8
+  }
+}
