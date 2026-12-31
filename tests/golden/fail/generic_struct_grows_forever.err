@@ -1,0 +1,5 @@
+tests/golden/fail/generic_struct_grows_forever.dov:1:1: error: the type arguments of `N` nest more than 64 levels deep
+  |
+1 | struct N<T> {
+  | ^
+  = hint: each new type argument needs its own copy; a generic item that uses itself with a larger type, such as `[T]`, needs endless copies

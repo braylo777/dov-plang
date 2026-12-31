@@ -169,6 +169,11 @@ fn main() {
     let opts = options(cmd, &args[1..]);
     let src = read(opts.file);
     let (sources, r) = dovc::check_allowed(&src, opts.file, opts.allow.as_deref());
+    // `check` generates the C too: only that finds a program with endless generic instances.
+    let r = r.and_then(|ck| match cmd {
+        "externs" => Ok((ck, String::new())),
+        _ => generate(&ck).map(|c| (ck, c)),
+    });
     if opts.json {
         match r {
             Ok(_) => println!("[]"),
@@ -179,21 +184,21 @@ fn main() {
         }
         return;
     }
-    let ck = r.unwrap_or_else(|d| fail(sources.render(&d)));
+    let (ck, c) = r.unwrap_or_else(|d| fail(sources.render(&d)));
     match cmd {
         "check" => println!("ok: {}", opts.file),
         "externs" => externs(&sources, &ck),
-        "emit-c" => print!("{}", generate(&ck)),
+        "emit-c" => print!("{c}"),
         "build" => {
             let out = opts.out.map(PathBuf::from).unwrap_or_else(|| {
                 PathBuf::from(Path::new(opts.file).file_stem().unwrap_or_default())
             });
-            dovc::build_c(&generate(&ck), &out, &[]).unwrap_or_else(|e| fail(e));
+            dovc::build_c(&c, &out, &[]).unwrap_or_else(|e| fail(e));
         }
         "run" => {
             let dir = dovc::scratch_dir().unwrap_or_else(|e| fail(e));
             let out = dir.join("a.out");
-            dovc::build_c(&generate(&ck), &out, &[]).unwrap_or_else(|e| fail(e));
+            dovc::build_c(&c, &out, &[]).unwrap_or_else(|e| fail(e));
             let status = Command::new(&out)
                 .status()
                 .unwrap_or_else(|e| fail(format!("dovc: cannot run: {e}")));

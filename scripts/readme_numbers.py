@@ -30,6 +30,21 @@ def kernel_table(runs, kernels):
             f"| `{name}` | {r['c_ms']} ms | {cell(r, 'dov')} | {cell(r, 'c_checked')} | {cell(r, 'rust')} "
             f"| {p['dov']} KB / {p['c']} KB |"
         )
+    if all("net_ratios" in r for r in kernels.values()):
+
+        def net(r, v):
+            lo, hi = r["net_ratio_ci95"][v]
+            return f"{r['net_ratios'][v]:.2f}x [{lo:.2f}, {hi:.2f}]"
+
+        rows += [
+            "",
+            "Process start is in every time above. Ratio to plain C after the time of an empty C program is subtracted:",
+            "",
+            "| Kernel | Empty C program | .dov | Checked C | Rust |",
+            "|---|---|---|---|---|",
+        ]
+        for name, r in kernels.items():
+            rows.append(f"| `{name}` | {r['empty_ms']} ms | {net(r, 'dov')} | {net(r, 'c_checked')} | {net(r, 'rust')} |")
     return rows
 
 

@@ -7,8 +7,26 @@
 
 use crate::ast::*;
 use crate::check::{subst, Checked};
+use crate::diag::{Diag, Pos, Result};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write;
+
+/// Limits of generic instances. A generic item that uses itself with a larger type needs endless
+/// instances, so without a limit `dovc` would not stop.
+const MAX_TYPE_DEPTH: usize = 64;
+const MAX_TYPE_PARTS: usize = 1_000;
+const MAX_INSTANCES: usize = 10_000;
+
+/// How deep `t` nests, and how many types it is made of.
+fn measure(t: &Type) -> (usize, usize) {
+    let inner = match t {
+        Type::Slice(x) => std::slice::from_ref(&**x),
+        _ => t.args(),
+    };
+    inner.iter().map(measure).fold((1, 1), |(d, n), (di, ni)| {
+        (d.max(di + 1), n.saturating_add(ni))
+    })
+}
 
 /// Quote a string as a C literal. Non-printable and non-ASCII bytes become octal escapes.
 pub fn c_str(s: &str) -> String {
@@ -98,12 +116,20 @@ struct Gen<'a> {
     defers: Vec<Vec<Deferred>>,
     /// Counter for fresh C names (shadowing bindings, temporaries).
     fresh: usize,
+    /// Declarations of operand temporaries. `line` writes them before the next line.
+    temps: Vec<String>,
     /// Field names of the agent whose handler is being emitted.
     fields: HashSet<String>,
     indent: usize,
+    /// Position of the code being emitted, and the first instance limit that it passed.
+    at: Pos,
+    err: Option<Diag>,
+    /// Number of generic functions and types emitted so far.
+    instances: usize,
 }
 
-pub fn generate(ck: &Checked) -> String {
+/// The C program, or an error if it needs too many or too large generic instances.
+pub fn generate(ck: &Checked) -> Result<String> {
     let mut g = Gen {
         ck,
         fns: HashMap::new(),
@@ -120,8 +146,12 @@ pub fn generate(ck: &Checked) -> String {
         locals: Vec::new(),
         defers: Vec::new(),
         fresh: 0,
+        temps: Vec::new(),
         fields: HashSet::new(),
         indent: 0,
+        at: Pos::default(),
+        err: None,
+        instances: 0,
     };
     for it in &ck.prog.items {
         match it {
@@ -140,16 +170,20 @@ pub fn generate(ck: &Checked) -> String {
             _ => {}
         }
     }
-    g.program()
+    let c = g.program();
+    g.err.map_or(Ok(c), Err)
 }
 
 impl<'a> Gen<'a> {
     fn line(&mut self, s: &str) {
-        for _ in 0..self.indent {
-            self.out.push_str("    ");
+        let temps = std::mem::take(&mut self.temps);
+        for s in temps.iter().map(String::as_str).chain([s]) {
+            for _ in 0..self.indent {
+                self.out.push_str("    ");
+            }
+            self.out.push_str(s);
+            self.out.push('\n');
         }
-        self.out.push_str(s);
-        self.out.push('\n');
     }
 
     fn take(&mut self) -> String {
@@ -159,6 +193,29 @@ impl<'a> Gen<'a> {
     fn tmp(&mut self, what: &str) -> String {
         self.fresh += 1;
         format!("dov_{what}{}", self.fresh)
+    }
+
+    /// May the instance of `name` with these type arguments be emitted? If not, record the error.
+    fn within_limits(&mut self, name: &str, targs: &[Type]) -> bool {
+        if targs.is_empty() {
+            return true;
+        }
+        let sizes = targs.iter().map(measure);
+        let (depth, parts) = sizes.fold((0, 0), |(d, n), (di, ni)| (d.max(di), n + ni));
+        let msg = if depth > MAX_TYPE_DEPTH {
+            format!("the type arguments of `{name}` nest more than {MAX_TYPE_DEPTH} levels deep")
+        } else if parts > MAX_TYPE_PARTS {
+            format!("the type arguments of `{name}` have more than {MAX_TYPE_PARTS} parts")
+        } else if self.instances == MAX_INSTANCES {
+            format!("the program needs more than {MAX_INSTANCES} generic functions and types")
+        } else {
+            self.instances += 1;
+            return self.err.is_none();
+        };
+        let hint = "each new type argument needs its own copy; a generic item that uses itself \
+                    with a larger type, such as `[T]`, needs endless copies";
+        self.err.get_or_insert(Diag::new(self.at, msg, hint));
+        false
     }
 
     // ---------- types ----------
@@ -187,11 +244,20 @@ impl<'a> Gen<'a> {
             }
             Type::Struct(n, args) | Type::Enum(n, args) => {
                 let name = format!("dov_t_{}", mangle(&t));
-                if self.type_set.insert(name.clone()) {
+                if !self.type_set.contains(&name) && self.within_limits(n, args) {
+                    self.type_set.insert(name.clone());
                     self.types.push((name.clone(), t.clone()));
-                    for m in self.members(n, args, matches!(t, Type::Enum(..))) {
+                    let is_enum = matches!(t, Type::Enum(..));
+                    let decl = if is_enum {
+                        self.enums[n.as_str()].pos
+                    } else {
+                        self.structs[n.as_str()].pos
+                    };
+                    let outer = std::mem::replace(&mut self.at, decl);
+                    for m in self.members(n, args, is_enum) {
                         self.cty(&m);
                     }
+                    self.at = outer;
                 }
                 name
             }
@@ -327,12 +393,14 @@ impl<'a> Gen<'a> {
 
     // ---------- program ----------
 
+    /// `dov_fn_<name>`, or `dov_gfn_<length><name>_<types>` for a generic instance. The 2 prefixes
+    /// differ, so `first<i64>` and a function that the program names `first__l` cannot clash.
     fn fn_cname(name: &str, targs: &[Type]) -> String {
         if targs.is_empty() {
             format!("dov_fn_{name}")
         } else {
             let m: String = targs.iter().map(mangle).collect();
-            format!("dov_fn_{name}__{m}")
+            format!("dov_gfn_{}{name}_{m}", name.len())
         }
     }
 
@@ -457,6 +525,9 @@ impl<'a> Gen<'a> {
             }
         }
         while let Some((name, targs)) = self.queue.pop_front() {
+            if self.err.is_some() {
+                break;
+            }
             let f = self.fns[name.as_str()];
             let b = self.function(f, &targs);
             bodies.push_str(&b);
@@ -508,6 +579,7 @@ impl<'a> Gen<'a> {
             .cloned()
             .zip(targs.iter().cloned())
             .collect();
+        self.at = f.pos;
         let name = Self::fn_cname(&f.name, targs);
         let ret = self.cty(&f.ret);
         let ps = self.params(&f.params, "");
@@ -615,6 +687,7 @@ impl<'a> Gen<'a> {
     }
 
     fn stmt(&mut self, s: &Stmt) {
+        self.at = s.pos;
         match &s.kind {
             StmtKind::Let {
                 name,
@@ -849,6 +922,65 @@ impl<'a> Gen<'a> {
 
     // ---------- expressions ----------
 
+    /// Can evaluation of `e` print, panic or call a function? If in doubt, the answer is yes.
+    fn has_effect(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Int(_) | ExprKind::Bool(_) | ExprKind::Str(_) | ExprKind::Var(_) => false,
+            ExprKind::Unary(UnOp::Neg, x) => !matches!(x.kind, ExprKind::Int(_)),
+            ExprKind::Unary(UnOp::Not, x) | ExprKind::Field(x, _) => self.has_effect(x),
+            ExprKind::Binary(op, l, r) => {
+                use BinOp::*;
+                matches!(op, Add | Sub | Mul | Div | Rem)
+                    || self.has_effect(l)
+                    || self.has_effect(r)
+            }
+            ExprKind::Call(f, _)
+                if self.fns.contains_key(f.as_str()) || self.externs.contains(f.as_str()) =>
+            {
+                true
+            }
+            ExprKind::Call(f, args) if f == "len" || self.ck.bare.contains_key(f) => {
+                args.iter().any(|a| self.has_effect(a))
+            }
+            ExprKind::Variant(_, _, args) => args.iter().any(|a| self.has_effect(a)),
+            ExprKind::StructLit(_, fields) => fields.iter().any(|(_, v)| self.has_effect(v)),
+            _ => true,
+        }
+    }
+
+    /// C values for operands that .dov evaluates left to right. C may evaluate them in any order, so
+    /// if 2 or more have an effect, each of these goes to a temporary. `in_order` adds the assignments.
+    fn operands<'e>(
+        &mut self,
+        es: impl IntoIterator<Item = &'e Expr>,
+    ) -> (Vec<String>, Vec<String>) {
+        let es: Vec<&Expr> = es.into_iter().collect();
+        let effects: Vec<bool> = es.iter().map(|e| self.has_effect(e)).collect();
+        let many = effects.iter().filter(|x| **x).count() > 1;
+        let (mut sets, mut vals) = (Vec::new(), Vec::new());
+        for (e, effect) in es.into_iter().zip(effects) {
+            let mut v = self.expr(e);
+            if many && effect {
+                let ct = self.cty(&self.ty_of(e));
+                let t = self.tmp("x");
+                self.temps.push(format!("{ct} {t};"));
+                sets.push(format!("{t} = {v}"));
+                v = t;
+            }
+            vals.push(v);
+        }
+        (sets, vals)
+    }
+
+    /// `(x1 = a, x2 = b, value)`: the C comma operator evaluates left to right.
+    fn in_order(mut sets: Vec<String>, value: String) -> String {
+        if sets.is_empty() {
+            return value;
+        }
+        sets.push(value);
+        format!("({})", sets.join(", "))
+    }
+
     fn variant(&mut self, t: &Type, v: &str, args: &[Expr]) -> String {
         let ct = self.cty(t);
         let vs = self.variants(t);
@@ -856,14 +988,14 @@ impl<'a> Gen<'a> {
         if args.is_empty() {
             return format!("(({ct}){{ .tag = {idx} }})");
         }
-        let vals: Vec<String> = args
-            .iter()
-            .enumerate()
-            .map(|(i, a)| format!(".a{i} = {}", self.expr(a)))
+        let (sets, vals) = self.operands(args);
+        let vals: Vec<String> = (vals.iter().enumerate())
+            .map(|(i, a)| format!(".a{i} = {a}"))
             .collect();
-        format!(
-            "(({ct}){{ .tag = {idx}, .u.v_{v} = {{ {} }} }})",
-            vals.join(", ")
+        let vals = vals.join(", ");
+        Self::in_order(
+            sets,
+            format!("(({ct}){{ .tag = {idx}, .u.v_{v} = {{ {vals} }} }})"),
         )
     }
 
@@ -885,9 +1017,14 @@ impl<'a> Gen<'a> {
             }
             ExprKind::Unary(UnOp::Neg, x) => format!("dov_neg({}, {line})", self.expr(x)),
             ExprKind::Unary(UnOp::Not, x) => format!("(!{})", self.expr(x)),
+            ExprKind::Binary(op @ (BinOp::And | BinOp::Or), l, r) => {
+                let op = if *op == BinOp::And { "&&" } else { "||" };
+                format!("({} {op} {})", self.expr(l), self.expr(r))
+            }
             ExprKind::Binary(op, l, r) => {
-                let (a, b) = (self.expr(l), self.expr(r));
-                match op {
+                let (sets, vals) = self.operands([&**l, &**r]);
+                let (a, b) = (&vals[0], &vals[1]);
+                let value = match op {
                     BinOp::Add => format!("dov_add({a}, {b}, {line})"),
                     BinOp::Sub => format!("dov_sub({a}, {b}, {line})"),
                     BinOp::Mul => format!("dov_mul({a}, {b}, {line})"),
@@ -905,27 +1042,30 @@ impl<'a> Gen<'a> {
                     BinOp::Le => format!("({a} <= {b})"),
                     BinOp::Gt => format!("({a} > {b})"),
                     BinOp::Ge => format!("({a} >= {b})"),
-                    BinOp::And => format!("({a} && {b})"),
-                    BinOp::Or => format!("({a} || {b})"),
-                }
+                    BinOp::And | BinOp::Or => unreachable!("short-circuit"),
+                };
+                Self::in_order(sets, value)
             }
             ExprKind::Call(name, args) if self.fns.contains_key(name.as_str()) => {
-                let vs: Vec<String> = args.iter().map(|a| self.expr(a)).collect();
+                let (sets, vals) = self.operands(args);
                 let targs: Vec<Type> = match self.ck.info.targs.get(&e.pos) {
                     Some(ts) => ts.iter().map(|t| self.concrete(t)).collect(),
                     None => Vec::new(),
                 };
                 let cname = Self::fn_cname(name, &targs);
-                if !targs.is_empty() && self.queued.insert(cname.clone()) {
-                    self.queue.push_back((name.clone(), targs));
+                if !targs.is_empty() && !self.queued.contains(&cname) {
+                    self.at = e.pos;
+                    if self.within_limits(name, &targs) {
+                        self.queued.insert(cname.clone());
+                        self.queue.push_back((name.clone(), targs));
+                    }
                 }
-                format!("{cname}({})", vs.join(", "))
+                Self::in_order(sets, format!("{cname}({})", vals.join(", ")))
             }
             ExprKind::Call(name, args) if self.externs.contains(name.as_str()) => {
-                let vs: Vec<String> = args
-                    .iter()
-                    .map(|a| {
-                        let v = self.expr(a);
+                let (sets, vals) = self.operands(args);
+                let vals: Vec<String> = (args.iter().zip(vals))
+                    .map(|(a, v)| {
                         if self.ty_of(a) == Type::Str {
                             format!("dov_str_to_c({v})")
                         } else {
@@ -933,12 +1073,13 @@ impl<'a> Gen<'a> {
                         }
                     })
                     .collect();
-                let call = format!("{name}({})", vs.join(", "));
-                match self.ty_of(e) {
+                let call = format!("{name}({})", vals.join(", "));
+                let value = match self.ty_of(e) {
                     Type::Str => format!("dov_str_from_c({call})"),
                     Type::I64 => format!("((int64_t){call})"),
                     _ => call,
-                }
+                };
+                Self::in_order(sets, value)
             }
             ExprKind::Call(name, args) if self.ck.bare.contains_key(name.as_str()) => {
                 let t = self.ty_of(e);
@@ -952,11 +1093,11 @@ impl<'a> Gen<'a> {
                 if fields.is_empty() {
                     return format!("(({ct}){{ 0 }})");
                 }
-                let vals: Vec<String> = fields
-                    .iter()
-                    .map(|(f, v)| format!(".f_{f} = {}", self.expr(v)))
+                let (sets, vals) = self.operands(fields.iter().map(|(_, v)| v));
+                let vals: Vec<String> = (fields.iter().zip(vals))
+                    .map(|((f, _), v)| format!(".f_{f} = {v}"))
                     .collect();
-                format!("(({ct}){{ {} }})", vals.join(", "))
+                Self::in_order(sets, format!("(({ct}){{ {} }})", vals.join(", ")))
             }
             ExprKind::Field(b, f) => format!("({}).f_{f}", self.expr(b)),
             ExprKind::Variant(_, v, args) => {
@@ -971,33 +1112,36 @@ impl<'a> Gen<'a> {
                 if items.is_empty() {
                     return "dov_slice_empty()".into();
                 }
-                let vals: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
-                format!(
-                    "dov_slice_lit({}, sizeof({ct}), ({ct}[]){{ {} }})",
-                    items.len(),
-                    vals.join(", ")
+                let (sets, vals) = self.operands(items);
+                let (n, vals) = (items.len(), vals.join(", "));
+                Self::in_order(
+                    sets,
+                    format!("dov_slice_lit({n}, sizeof({ct}), ({ct}[]){{ {vals} }})"),
                 )
             }
             ExprKind::Index(b, i) => {
                 let bt = self.ty_of(b);
-                let (bv, iv) = (self.expr(b), self.expr(i));
-                match bt {
+                let (sets, vals) = self.operands([&**b, &**i]);
+                let (bv, iv) = (&vals[0], &vals[1]);
+                let value = match bt {
                     Type::Str => format!("dov_str_at({bv}, {iv}, {line})"),
                     Type::Slice(el) => {
                         let ct = self.cty(&el);
                         format!("DOV_AT({ct}, {bv}, {iv}, {line})")
                     }
                     _ => unreachable!(),
-                }
+                };
+                Self::in_order(sets, value)
             }
             ExprKind::Range(b, x, y) => {
                 let bt = self.ty_of(b);
-                let (bv, xv, yv) = (self.expr(b), self.expr(x), self.expr(y));
-                if bt == Type::Str {
-                    format!("dov_str_range({bv}, {xv}, {yv}, {line})")
+                let (sets, vals) = self.operands([&**b, &**x, &**y]);
+                let f = if bt == Type::Str {
+                    "dov_str_range"
                 } else {
-                    format!("dov_range({bv}, {xv}, {yv}, {line})")
-                }
+                    "dov_range"
+                };
+                Self::in_order(sets, format!("{f}({}, {line})", vals.join(", ")))
             }
         }
     }
@@ -1025,20 +1169,26 @@ impl<'a> Gen<'a> {
                     unreachable!()
                 };
                 let ct = self.cty(&el);
-                let (xs, x) = (self.expr(&args[0]), self.expr(&args[1]));
-                format!("dov_append({xs}, sizeof({ct}), ({ct}[]){{ {x} }})")
+                let (sets, vals) = self.operands(args);
+                let (xs, x) = (&vals[0], &vals[1]);
+                Self::in_order(
+                    sets,
+                    format!("dov_append({xs}, sizeof({ct}), ({ct}[]){{ {x} }})"),
+                )
             }
             "concat" => {
                 let t = self.ty_of(e);
-                let (a, b) = (self.expr(&args[0]), self.expr(&args[1]));
-                match t {
+                let (sets, vals) = self.operands(args);
+                let (a, b) = (&vals[0], &vals[1]);
+                let value = match t {
                     Type::Str => format!("dov_str_concat({a}, {b})"),
                     Type::Slice(el) => {
                         let ct = self.cty(&el);
                         format!("dov_concat({a}, {b}, sizeof({ct}))")
                     }
                     _ => unreachable!(),
-                }
+                };
+                Self::in_order(sets, value)
             }
             "to_str" => {
                 let v = self.expr(&args[0]);

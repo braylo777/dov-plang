@@ -5,8 +5,9 @@
 //!
 //! - Programs use i64, bool, [i64], functions, shadowed names, `if`, bounded `while`, `return`
 //!   and `defer`. Many of them panic: overflow, division by zero, index or range out of bounds.
-//! - The operand order of .dov is unspecified (SPEC §8). When 2 operands of one expression both
-//!   print or panic, the result depends on that order, so the generator drops the program.
+//! - Operands run left to right, and the first panic stops the operands after it (SPEC §8). So 2
+//!   operands of one expression can both print or panic, and the result is still fixed.
+//! - A program that runs too long or makes a slice too large is dropped.
 //! - The seed is fixed. A failure prints the program.
 //! - For speed, one `cc` call builds 25 programs into one binary. Its argument selects one.
 
@@ -533,7 +534,7 @@ impl Val {
 
 enum Stop {
     Panic(&'static str, u32),
-    /// Too long, too large, or the result depends on the operand order.
+    /// Too long or too large.
     Drop,
 }
 
@@ -555,28 +556,9 @@ impl Interp<'_> {
         Ok(())
     }
 
-    /// Evaluate operands that C can evaluate in any order. At most 1 may print or panic.
+    /// Evaluate operands left to right. The first panic stops the operands after it.
     fn operands(&mut self, es: &[&Expr], fr: &Frame, line: u32) -> Res<Vec<Val>> {
-        let (mut vals, mut effects, mut panic) = (Vec::new(), 0, None);
-        for e in es {
-            let before = self.out.len();
-            match self.eval(e, fr, line) {
-                Ok(v) => {
-                    vals.push(v);
-                    effects += usize::from(self.out.len() > before);
-                }
-                Err(Stop::Drop) => return Err(Stop::Drop),
-                Err(p) => {
-                    effects += 1;
-                    panic = Some(p);
-                }
-            }
-        }
-        match panic {
-            _ if effects > 1 => Err(Stop::Drop),
-            Some(p) => Err(p),
-            None => Ok(vals),
-        }
+        es.iter().map(|e| self.eval(e, fr, line)).collect()
     }
 
     fn ints(&mut self, es: &[Expr], fr: &Frame, line: u32) -> Res<Vec<i64>> {

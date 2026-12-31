@@ -132,7 +132,7 @@ pub fn check_allowed(
     (sources, r)
 }
 
-/// Front end only: parse and check (imports resolve relative to the current folder).
+/// Front end only: parse and check, without the limits of generic instances (imports resolve relative to the current folder).
 pub fn check_source(src: &str) -> diag::Result<()> {
     check_named(src, "<input>").1.map(|_| ())
 }
@@ -140,13 +140,13 @@ pub fn check_source(src: &str) -> diag::Result<()> {
 /// Full front end + C generation.
 pub fn compile_to_c(src: &str) -> diag::Result<String> {
     let ck = check_named(src, "<input>").1?;
-    Ok(codegen::generate(&ck))
+    codegen::generate(&ck)
 }
 
 /// Compile the file `file` (text `src`) to C; errors are fully rendered.
 pub fn compile_file(src: &str, file: &str) -> Result<String, String> {
     let (sources, r) = check_named(src, file);
-    r.map(|ck| codegen::generate(&ck))
+    r.and_then(|ck| codegen::generate(&ck))
         .map_err(|d| sources.render(&d))
 }
 

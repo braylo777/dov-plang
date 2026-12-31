@@ -11,6 +11,7 @@
    Each version runs once without a clock (warm-up). Then there are RUNS rounds (default 30).
    Each round runs dov, c, c_checked, rust in that order, so a slow period of the machine
    touches all 4. Every output must match. The time is wall time and includes process start.
+   Each round also runs empty.c, a C program that does nothing: its time is the process start.
 
 Fields for each kernel:
   dov_ms, c_ms, c_checked_ms, rust_ms   median time
@@ -18,6 +19,9 @@ Fields for each kernel:
   ratios                                median ratio to plain C for dov, c_checked and rust
   ratio_ci95                            95% percentile bootstrap interval for each of these ratios:
                                         2,000 resamples of whole rounds, seed 777
+  empty_ms                              median time of empty.c
+  net_ratios, net_ratio_ci95            the same ratios after empty_ms is subtracted from both times,
+                                        so process start does not hide a part of the difference
   raw_ms                                every sample, in round order
   peak_kb                               largest peak resident memory of all rounds, from os.wait4.
                                         On Linux a child can report the peak of the Python parent,
@@ -72,14 +76,23 @@ def timed(cmd):
     return seconds, out.decode(), peak
 
 
-def ratio_ci(top, base):
-    """95% percentile bootstrap interval for median(top) / median(base), resampling whole rounds."""
+def net_ratio(top, base, empty):
+    """median(top) / median(base), after median(empty) is subtracted from both."""
+    start = statistics.median(empty)
+    net = statistics.median(base) - start
+    if net <= 0:
+        sys.exit("a plain C kernel is not slower than empty.c: use a larger kernel or an idle machine")
+    return (statistics.median(top) - start) / net
+
+
+def ratio_ci(top, base, empty):
+    """95% percentile bootstrap interval for net_ratio, resampling whole rounds."""
     rng = random.Random(SEED)
     n = len(base)
     stats = []
     for _ in range(RESAMPLES):
         idx = [rng.randrange(n) for _ in range(n)]
-        stats.append(statistics.median([top[i] for i in idx]) / statistics.median([base[i] for i in idx]))
+        stats.append(net_ratio(*([x[i] for i in idx] for x in (top, base, empty))))
     stats.sort()
     cut = RESAMPLES * 25 // 1000
     return [round(stats[cut], 3), round(stats[RESAMPLES - 1 - cut], 3)]
@@ -127,10 +140,11 @@ def compile_time(tmp):
 
 def build(tmp, name):
     src = os.path.join(ROOT, "bench", "kernels", name)
-    exe = {v: os.path.join(tmp, f"{name}_{v}") for v in VERSIONS}
+    exe = {v: os.path.join(tmp, f"{name}_{v}") for v in VERSIONS + ["empty"]}
     for cmd in (
         [DOVC, "build", src + ".dov", "-o", exe["dov"]],
         [CC, "-std=c11", "-O2", "-o", exe["c"], src + ".c"],
+        [CC, "-std=c11", "-O2", "-o", exe["empty"], os.path.join(ROOT, "bench", "kernels", "empty.c")],
         [CC, "-std=c11", "-O2", "-o", exe["c_checked"], src + "_checked.c"],
         [RUSTC, "--edition", "2021", "-C", "opt-level=2", "-C", "overflow-checks=on", "-o", exe["rust"], src + ".rs"],
     ):
@@ -141,7 +155,7 @@ def build(tmp, name):
 def kernel(tmp, name):
     exe = build(tmp, name)
     want = timed([exe["c"]])[1]
-    raw = {v: [] for v in VERSIONS}
+    raw = {v: [] for v in VERSIONS + ["empty"]}
     peak = {v: 0 for v in VERSIONS}
     for r in range(-1, RUNS):  # round -1 is the warm-up
         for v in VERSIONS:
@@ -151,12 +165,18 @@ def kernel(tmp, name):
             if r >= 0:
                 raw[v].append(round(seconds * 1000, 3))
                 peak[v] = max(peak[v], kb)
+        seconds = timed([exe["empty"]])[0]
+        if r >= 0:
+            raw["empty"].append(round(seconds * 1000, 3))
     med = {v: statistics.median(raw[v]) for v in VERSIONS}
     others = [v for v in VERSIONS if v != "c"]
     res = {f"{v}_ms": round(med[v], 1) for v in VERSIONS}
     res["ratio"] = round(med["dov"] / med["c"], 2)
     res["ratios"] = {v: round(med[v] / med["c"], 3) for v in others}
-    res["ratio_ci95"] = {v: ratio_ci(raw[v], raw["c"]) for v in others}
+    res["ratio_ci95"] = {v: ratio_ci(raw[v], raw["c"], [0] * RUNS) for v in others}
+    res["empty_ms"] = round(statistics.median(raw["empty"]), 1)
+    res["net_ratios"] = {v: round(net_ratio(raw[v], raw["c"], raw["empty"]), 3) for v in others}
+    res["net_ratio_ci95"] = {v: ratio_ci(raw[v], raw["c"], raw["empty"]) for v in others}
     res["peak_kb"] = peak
     res["output"] = want.strip()
     res["raw_ms"] = raw

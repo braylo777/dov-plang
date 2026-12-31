@@ -1,0 +1,110 @@
+// Operands run left to right, one at a time. A panic stops the operands after it.
+extern "C" fn labs(x: i64) -> i64;
+
+struct P {
+    x: i64,
+    y: i64,
+}
+
+enum E {
+    V(i64, str),
+}
+
+agent A {
+    let sum: i64 = say(1) + say(2);
+
+    on m(a: i64, b: i64) {
+        print("m ", a, " ", b, " ", sum);
+    }
+}
+
+fn say(n: i64) -> i64 {
+    print("say ", n);
+    return n;
+}
+
+fn yes(n: i64) -> bool {
+    return say(n) > 0;
+}
+
+fn word(s: str) -> str {
+    print("word ", s);
+    return s;
+}
+
+fn list(n: i64) -> [i64] {
+    print("list ", n);
+    return [n, n + 1, n + 2];
+}
+
+fn three(a: i64, b: i64, c: i64) -> i64 {
+    return a * 100 + b * 10 + c;
+}
+
+fn pick<T>(a: T, b: T) -> T {
+    return b;
+}
+
+fn fail(n: i64) -> i64 {
+    print("fail ", n);
+    return n / 0;
+}
+
+fn deferred() -> i64 {
+    defer print("deferred");
+    return say(1) - say(2);
+}
+
+fn main() {
+    print("operators");
+    print(say(1) + say(2) * say(3));
+    print(say(4) < say(5), say(6) == say(6));
+    print(word("a") == word("b"));
+
+    print("calls");
+    print(three(say(1), say(2), say(3)));
+    print(three(say(1), 5, three(say(2), say(3), say(4)) - say(5)));
+    print(pick(word("c"), word("d")));
+    print(labs(say(-7)) + labs(say(-8)));
+
+    print("slices and strings");
+    print(len(append(list(1), say(2))));
+    print(concat(word("e"), word("f")));
+    print(len(concat(list(3), list(4))));
+    print(list(5)[say(1)]);
+    print(len(list(6)[say(0)..say(2)]));
+    print(word("ghi")[say(1)..say(3)]);
+    let xs = [say(1), say(2), say(3)];
+    print(xs[0], xs[1], xs[2]);
+
+    print("literals");
+    let p = P { y: say(1), x: say(2) };
+    print(p.x, p.y);
+    match E::V(say(3), word("g")) {
+        E::V(n, s) => {
+            print(n, s);
+        }
+    }
+
+    print("short circuit");
+    print(yes(0) && say(1) + say(2) > 0);
+    print(yes(1) || say(1) + say(2) > 0);
+    print(yes(1) && say(2) + say(3) > say(4));
+
+    print("statements");
+    if say(1) + say(2) > say(3) {
+        print("no");
+    } else if say(4) < say(5) {
+        print("else if");
+    }
+    var i = 0;
+    while say(i) < say(2) {
+        i = i + 1;
+    }
+    print(deferred());
+    let a = spawn A;
+    send a.m(say(8), say(9));
+
+    print("panic");
+    print(three(say(1), fail(2), say(3)));
+}

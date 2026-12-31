@@ -1,9 +1,9 @@
 # .dov language specification — v0.3 (dovc 0.3.0)
 
 Status: **v0.3, draft.** This document describes what `dovc` 0.3.0 actually accepts and does.
-It is derived from the compiler (`crates/dovc/src`), and every rule has a test under
-`tests/golden/`. Where behavior is not fixed yet, the text says **unspecified** and names the
-current behavior. Breaking changes before 1.0 are allowed and go in `CHANGELOG.md`.
+It is derived from the compiler (`crates/dovc/src`), and most rules have a test under
+`tests/golden/`. Where behavior is not fixed yet, the text says so and names the current
+behavior. Breaking changes before 1.0 are allowed and go in `CHANGELOG.md`.
 
 Contents: 1 Source text · 2 Grammar · 3 Programs, names and imports · 4 Types · 5 Bindings and
 immutability · 6 Functions · 7 Statements · 8 Expressions · 9 Integer arithmetic and panics ·
@@ -255,9 +255,9 @@ Precedence, from lowest to highest. All binary operators are left-associative.
   get their type arguments (§19).
 - **Evaluation order.**
   - `&&` and `||` evaluate left to right and skip the right side when the result is already known.
-  - The operand order of other binary operators and of function-call arguments is
-    **unspecified**. Today it follows the C compiler. Do not depend on it. A later version will make
-    it left to right.
+  - All other operands evaluate **left to right**, one at a time: operands of binary operators, call
+    arguments, `x[i]`, `x[a..b]`, and the values of slice, enum and struct literals (struct fields in the
+    order in which you write them). A panic stops the operands after it.
   - `print` evaluates and prints its arguments one at a time, left to right (§10).
   - `send` evaluates its arguments left to right, then the target handle (§11).
 
@@ -368,8 +368,8 @@ fn main() {
   to the end of the queue. The program ends when the queue is empty.
 - Consequences: handlers never run concurrently, there are no locks and no data races, and messages
   are always delivered in the order they were sent.
-- A program gives the same output on every run if its C calls return the same results and it does not
-  depend on the unspecified evaluation order (§8). .dov does not check either condition.
+- A program gives the same output on every run if its C calls return the same results. .dov does not
+  check that condition.
 - Agents are never freed. A message is freed after its handler runs.
 - There is one thread, so the generated programs have no data races by construction; the agent
   examples are also built with `-fsanitize=thread` in CI.
@@ -424,7 +424,8 @@ fn main() {
    them. A compile error stops it here (§14).
 2. It emits one C11 file that includes only `dov_rt.h`, with one C function or type per concrete
    generic instance, and compiles it with the embedded runtime using `$CC` (default `cc`) and
-   `-std=c11 -O2`. The emitted C also compiles cleanly with `-Wall -Wextra -Werror` (tested).
+   `-std=c11 -O2`. The emitted C also compiles cleanly with `-Wall -Wextra -Werror` (tested), except
+   when a program compares a value with itself, such as `x == x`: that gives a C warning.
 3. The program runs `main`, then delivers messages (§11), then exits with code 0. It exits with 101
    after a panic.
 
@@ -476,7 +477,6 @@ demo.dov:3:5: error: cannot assign to immutable binding `x`
 
 ## 16. Known limits (v0.3)
 
-- The operand order of binary operators, call arguments and struct literal fields is unspecified (§8).
 - Heap data (string bytes, slice items) and agents are never freed. Long-running programs grow. Each
   `str` that crosses into or out of C adds a copy.
 - There are no methods, traits, closures, nested patterns, `for`, `break` or `continue`.
@@ -490,6 +490,7 @@ demo.dov:3:5: error: cannot assign to immutable binding `x`
 - Only the first compile error is reported.
 - Statements, `else if` chains, expressions and types nest at most 128 levels together. One expression
   tree has at most 256 levels; each operator in `a + b + c` adds one. Deeper code is a compile error.
+- Generic instances have limits on type depth, type size and number (§19).
 
 ## 17. Structs
 
@@ -562,8 +563,13 @@ fn first<T>(xs: [T]) -> Option<T> {
   `let xs: [i64] = empty();` are fine. Every type must be known at the end of each function body.
 - Written types must have the right number of type arguments: `Option<i64>`, not `Option`.
 - **Monomorphization.** The compiler emits one C function per concrete instance that the program
-  reaches (`dov_fn_first__l` for `first<i64>`), and one C type per concrete struct or enum instance.
+  reaches (`dov_gfn_5first_l` for `first<i64>`; the 5 is the length of the name), and one C type per
+  concrete struct or enum instance.
   A generic function that is never called is checked but not emitted.
+- **Instance limits.** A generic item that uses itself with a larger type, such as `f` that calls `f([x])`,
+  would need endless instances. So these are compile errors, also in `dovc check`: a type argument that
+  nests more than 64 levels deep, type arguments of one instance with more than 1,000 parts together,
+  and more than 10,000 generic functions and types in one program.
 
 ## 20. The prelude
 

@@ -8,6 +8,12 @@ may break programs (each break is listed here).
 ### Changed
 - **Break:** `dovc` rejects bidirectional control characters (U+202A to U+202E, U+2066 to U+2069)
   anywhere in a source file, also in strings and comments.
+- **Break:** operands run left to right in every expression, and a panic stops the operands after it.
+  Before, the order followed the C compiler. Struct literal fields now run in the order you write them;
+  with clang they ran in declaration order.
+- **Break:** a type argument that nests more than 64 levels deep, type arguments with more than 1,000 parts, and
+  more than 10,000 generic instances are compile errors.
+- Generic instances have a new C name: `first<i64>` is `dov_gfn_5first_l`, before `dov_fn_first__l`.
 - **Break:** `dovc` exits with 2 on an option that the command does not know and on a second file.
   Before, it ignored them.
 - `append` writes in place in the C header (`dov_rt.h`), so the C compiler can inline it. Only the copy
@@ -20,6 +26,7 @@ may break programs (each break is listed here).
 - `dovc check --json`: errors as a JSON array with file, line, column, message and hint.
 - `bench/run.py` times 4 versions of each kernel (.dov, C, C with the same checks, Rust) in 30 interleaved
   rounds, and saves raw samples, 95% bootstrap intervals and peak memory.
+- `bench/run.py` also times an empty C program and gives each ratio without the process start (`net_ratios`).
 - `docs/ARCHITECTURE.md`: related work and a threat model.
 - `examples/escrow_split.dov`: the price split of a vehicle escrow, equal to the same rule in Rust in 10,000 seeded cases.
 - `runtime/dov_rt_sbf.c` and `examples/solana-split`: a .dov function inside a Solana test program, checked on a local
@@ -28,6 +35,10 @@ may break programs (each break is listed here).
   `-O0`, at `-O2` and with ASan and UBSan (`tests/diff.rs`). The golden tests now also build with `-O2`.
 
 ### Fixed
+- `first<i64>` and a function named `first__l` got the same C name. One of them was not emitted, and both
+  calls reached the other one.
+- `dovc emit-c`, `build` and `run` did not stop on a generic function or type that uses itself with a larger
+  type. This is now an error, also in `dovc check`.
 - cc could delete a loop that never ends. The program then went on with a wrong result. In our tests this
   happened to 1 of 3 loops, one that changes only a local number. The C standard allows it for each loop
   that has a non-constant condition and no side effects. `dovc` now emits `while (true)` with a `break`,
@@ -35,7 +46,7 @@ may break programs (each break is listed here).
 - A C call could change a `let` string. Strings are now copied on the way into `extern "C"` and on
   the way out.
 - The docs said that the same program with the same input always gives the same output. They now name
-  the two exceptions: C results and the unspecified operand order.
+  the exception: C calls that return other results.
 - `docs/ARCHITECTURE.md` said that the language core has no undefined behavior and that every `let` is a C
   `const`. It now names stack overflow and agent `let` fields, and calls the one-thread TSan run a smoke test.
 

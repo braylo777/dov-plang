@@ -1,0 +1,11 @@
+// Each instance needs 2 more, so the depth limit alone would allow 2^64 of them.
+fn f<T>(x: T, n: i64) {
+    if n > 0 {
+        f([x], n - 1);
+        f(Some(x), n - 1);
+    }
+}
+
+fn main() {
+    f(1, 3);
+}

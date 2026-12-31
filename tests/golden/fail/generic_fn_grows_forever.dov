@@ -1,0 +1,10 @@
+// Each call needs a new instance: f<i64>, f<[i64]>, f<[[i64]]>, and so on.
+fn f<T>(x: T, n: i64) {
+    if n > 0 {
+        f([x], n - 1);
+    }
+}
+
+fn main() {
+    f(1, 3);
+}
