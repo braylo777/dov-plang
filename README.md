@@ -104,27 +104,36 @@ are in [`results/bench.json`](results/bench.json). In `slices`, `.dov` never fre
 versions do.
 
 <!-- numbers:start -->
-![tests](https://img.shields.io/badge/tests-402%20passing-brightgreen) ![examples](https://img.shields.io/badge/examples-13-blue) ![deps](https://img.shields.io/badge/dependencies-0-blue) ![version](https://img.shields.io/badge/version-0.3.0-informational)
+![tests](https://img.shields.io/badge/tests-410%20passing-brightgreen) ![examples](https://img.shields.io/badge/examples-13-blue) ![deps](https://img.shields.io/badge/dependencies-0-blue) ![version](https://img.shields.io/badge/version-0.3.0-informational)
 
 | Metric | Value |
 |---|---|
-| Tests passing (`cargo test`) | 402 |
-| Golden cases (run / fail / fmt) | 140 / 150 / 25 |
+| Tests passing (`cargo test`) | 410 |
+| Golden cases (run / fail / fmt) | 142 / 154 / 25 |
 | Examples (`make examples`) | 13 |
 | Crate dependencies | 0 |
-| Rust lines (non-blank, non-comment) | 5321 |
-| Compile time, `dovc emit-c` | 2.56 ms per 1,000 lines (10068 lines) |
+| Rust lines (non-blank, non-comment) | 5455 |
+| Compile time, `dovc emit-c` | 2.51 ms per 1,000 lines (10068 lines) |
 
 Kernels: median of 30 runs, ratio to plain C, and its 95% bootstrap interval.
 
 | Kernel | Plain C | .dov | Checked C | Rust | Peak memory, .dov / plain C |
 |---|---|---|---|---|---|
-| `fib` | 11.1 ms | 13.9 ms, 1.25x [1.22, 1.27] | 13.5 ms, 1.22x [1.19, 1.24] | 13.9 ms, 1.25x [1.22, 1.28] | 1376 KB / 1360 KB |
-| `primes` | 18.6 ms | 18.3 ms, 0.99x [0.98, 1.00] | 18.3 ms, 0.98x [0.97, 0.99] | 18.9 ms, 1.01x [1.01, 1.03] | 1392 KB / 1360 KB |
-| `collatz` | 83.2 ms | 113.8 ms, 1.37x [1.36, 1.38] | 116.5 ms, 1.40x [1.40, 1.40] | 110.8 ms, 1.33x [1.33, 1.34] | 1392 KB / 1344 KB |
-| `slices` | 7.2 ms | 10.7 ms, 1.49x [1.41, 1.52] | 8.1 ms, 1.13x [1.09, 1.15] | 9.9 ms, 1.38x [1.34, 1.41] | 33696 KB / 19168 KB |
+| `fib` | 10.6 ms | 12.9 ms, 1.22x [1.19, 1.26] | 12.9 ms, 1.22x [1.19, 1.25] | 13.4 ms, 1.27x [1.24, 1.30] | 1360 KB / 1344 KB |
+| `primes` | 17.7 ms | 17.2 ms, 0.97x [0.95, 0.98] | 17.2 ms, 0.97x [0.96, 0.99] | 17.9 ms, 1.01x [1.00, 1.02] | 1360 KB / 1328 KB |
+| `collatz` | 80.2 ms | 109.3 ms, 1.36x [1.35, 1.37] | 112.3 ms, 1.40x [1.39, 1.41] | 106.8 ms, 1.33x [1.32, 1.34] | 1376 KB / 1328 KB |
+| `slices` | 5.9 ms | 8.9 ms, 1.50x [1.48, 1.53] | 6.9 ms, 1.16x [1.14, 1.18] | 8.6 ms, 1.46x [1.43, 1.49] | 33664 KB / 19152 KB |
 
-Measured 2026-12-26T18:30:38Z at `8385895` on Darwin arm64 Apple M2 Pro with Apple clang version 21.0.0 (clang-2100.5.3.3) and rustc 1.100.0 (0ef1bc386 2026-11-09). Source: [`results/metrics.json`](results/metrics.json).
+Process start is in every time above. Ratio to plain C after the time of an empty C program is subtracted:
+
+| Kernel | Empty C program | .dov | Checked C | Rust |
+|---|---|---|---|---|
+| `fib` | 2.8 ms | 1.30x [1.26, 1.36] | 1.30x [1.26, 1.35] | 1.37x [1.33, 1.42] |
+| `primes` | 3.1 ms | 0.96x [0.94, 0.98] | 0.97x [0.96, 0.98] | 1.01x [1.00, 1.03] |
+| `collatz` | 3.4 ms | 1.38x [1.37, 1.39] | 1.42x [1.40, 1.43] | 1.35x [1.33, 1.35] |
+| `slices` | 2.8 ms | 1.95x [1.90, 2.01] | 1.30x [1.27, 1.34] | 1.86x [1.81, 1.93] |
+
+Measured 2026-12-31T09:25:08Z at `871a73f` on Darwin arm64 Apple M2 Pro with Apple clang version 21.0.0 (clang-2100.5.3.3) and rustc 1.100.0 (0ef1bc386 2026-11-09). Source: [`results/metrics.json`](results/metrics.json).
 <!-- numbers:end -->
 
 ## Example: a sale split on a local Solana validator (2026-12-26)
