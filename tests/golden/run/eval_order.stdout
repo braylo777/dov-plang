@@ -1,0 +1,96 @@
+operators
+say 1
+say 2
+say 3
+7
+say 4
+say 5
+truesay 6
+say 6
+true
+word a
+word b
+false
+calls
+say 1
+say 2
+say 3
+123
+say 1
+say 2
+say 3
+say 4
+say 5
+379
+word c
+word d
+d
+say -7
+say -8
+15
+slices and strings
+list 1
+say 2
+4
+word e
+word f
+ef
+list 3
+list 4
+6
+list 5
+say 1
+6
+list 6
+say 0
+say 2
+2
+word ghi
+say 1
+say 3
+hi
+say 1
+say 2
+say 3
+123
+literals
+say 1
+say 2
+21
+say 3
+word g
+3g
+short circuit
+say 0
+false
+say 1
+true
+say 1
+say 2
+say 3
+say 4
+true
+statements
+say 1
+say 2
+say 3
+say 4
+say 5
+else if
+say 0
+say 2
+say 1
+say 2
+say 2
+say 2
+say 1
+say 2
+deferred
+-1
+say 1
+say 2
+say 8
+say 9
+panic
+say 1
+fail 2

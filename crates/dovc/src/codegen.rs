@@ -116,6 +116,8 @@ struct Gen<'a> {
     defers: Vec<Vec<Deferred>>,
     /// Counter for fresh C names (shadowing bindings, temporaries).
     fresh: usize,
+    /// Declarations of operand temporaries. `line` writes them before the next line.
+    temps: Vec<String>,
     /// Field names of the agent whose handler is being emitted.
     fields: HashSet<String>,
     indent: usize,
@@ -144,6 +146,7 @@ pub fn generate(ck: &Checked) -> Result<String> {
         locals: Vec::new(),
         defers: Vec::new(),
         fresh: 0,
+        temps: Vec::new(),
         fields: HashSet::new(),
         indent: 0,
         at: Pos::default(),
@@ -173,11 +176,14 @@ pub fn generate(ck: &Checked) -> Result<String> {
 
 impl<'a> Gen<'a> {
     fn line(&mut self, s: &str) {
-        for _ in 0..self.indent {
-            self.out.push_str("    ");
+        let temps = std::mem::take(&mut self.temps);
+        for s in temps.iter().map(String::as_str).chain([s]) {
+            for _ in 0..self.indent {
+                self.out.push_str("    ");
+            }
+            self.out.push_str(s);
+            self.out.push('\n');
         }
-        self.out.push_str(s);
-        self.out.push('\n');
     }
 
     fn take(&mut self) -> String {
@@ -916,6 +922,65 @@ impl<'a> Gen<'a> {
 
     // ---------- expressions ----------
 
+    /// Can evaluation of `e` print, panic or call a function? If in doubt, the answer is yes.
+    fn has_effect(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Int(_) | ExprKind::Bool(_) | ExprKind::Str(_) | ExprKind::Var(_) => false,
+            ExprKind::Unary(UnOp::Neg, x) => !matches!(x.kind, ExprKind::Int(_)),
+            ExprKind::Unary(UnOp::Not, x) | ExprKind::Field(x, _) => self.has_effect(x),
+            ExprKind::Binary(op, l, r) => {
+                use BinOp::*;
+                matches!(op, Add | Sub | Mul | Div | Rem)
+                    || self.has_effect(l)
+                    || self.has_effect(r)
+            }
+            ExprKind::Call(f, _)
+                if self.fns.contains_key(f.as_str()) || self.externs.contains(f.as_str()) =>
+            {
+                true
+            }
+            ExprKind::Call(f, args) if f == "len" || self.ck.bare.contains_key(f) => {
+                args.iter().any(|a| self.has_effect(a))
+            }
+            ExprKind::Variant(_, _, args) => args.iter().any(|a| self.has_effect(a)),
+            ExprKind::StructLit(_, fields) => fields.iter().any(|(_, v)| self.has_effect(v)),
+            _ => true,
+        }
+    }
+
+    /// C values for operands that .dov evaluates left to right. C may evaluate them in any order, so
+    /// if 2 or more have an effect, each of these goes to a temporary. `in_order` adds the assignments.
+    fn operands<'e>(
+        &mut self,
+        es: impl IntoIterator<Item = &'e Expr>,
+    ) -> (Vec<String>, Vec<String>) {
+        let es: Vec<&Expr> = es.into_iter().collect();
+        let effects: Vec<bool> = es.iter().map(|e| self.has_effect(e)).collect();
+        let many = effects.iter().filter(|x| **x).count() > 1;
+        let (mut sets, mut vals) = (Vec::new(), Vec::new());
+        for (e, effect) in es.into_iter().zip(effects) {
+            let mut v = self.expr(e);
+            if many && effect {
+                let ct = self.cty(&self.ty_of(e));
+                let t = self.tmp("x");
+                self.temps.push(format!("{ct} {t};"));
+                sets.push(format!("{t} = {v}"));
+                v = t;
+            }
+            vals.push(v);
+        }
+        (sets, vals)
+    }
+
+    /// `(x1 = a, x2 = b, value)`: the C comma operator evaluates left to right.
+    fn in_order(mut sets: Vec<String>, value: String) -> String {
+        if sets.is_empty() {
+            return value;
+        }
+        sets.push(value);
+        format!("({})", sets.join(", "))
+    }
+
     fn variant(&mut self, t: &Type, v: &str, args: &[Expr]) -> String {
         let ct = self.cty(t);
         let vs = self.variants(t);
@@ -923,14 +988,14 @@ impl<'a> Gen<'a> {
         if args.is_empty() {
             return format!("(({ct}){{ .tag = {idx} }})");
         }
-        let vals: Vec<String> = args
-            .iter()
-            .enumerate()
-            .map(|(i, a)| format!(".a{i} = {}", self.expr(a)))
+        let (sets, vals) = self.operands(args);
+        let vals: Vec<String> = (vals.iter().enumerate())
+            .map(|(i, a)| format!(".a{i} = {a}"))
             .collect();
-        format!(
-            "(({ct}){{ .tag = {idx}, .u.v_{v} = {{ {} }} }})",
-            vals.join(", ")
+        let vals = vals.join(", ");
+        Self::in_order(
+            sets,
+            format!("(({ct}){{ .tag = {idx}, .u.v_{v} = {{ {vals} }} }})"),
         )
     }
 
@@ -952,9 +1017,14 @@ impl<'a> Gen<'a> {
             }
             ExprKind::Unary(UnOp::Neg, x) => format!("dov_neg({}, {line})", self.expr(x)),
             ExprKind::Unary(UnOp::Not, x) => format!("(!{})", self.expr(x)),
+            ExprKind::Binary(op @ (BinOp::And | BinOp::Or), l, r) => {
+                let op = if *op == BinOp::And { "&&" } else { "||" };
+                format!("({} {op} {})", self.expr(l), self.expr(r))
+            }
             ExprKind::Binary(op, l, r) => {
-                let (a, b) = (self.expr(l), self.expr(r));
-                match op {
+                let (sets, vals) = self.operands([&**l, &**r]);
+                let (a, b) = (&vals[0], &vals[1]);
+                let value = match op {
                     BinOp::Add => format!("dov_add({a}, {b}, {line})"),
                     BinOp::Sub => format!("dov_sub({a}, {b}, {line})"),
                     BinOp::Mul => format!("dov_mul({a}, {b}, {line})"),
@@ -972,12 +1042,12 @@ impl<'a> Gen<'a> {
                     BinOp::Le => format!("({a} <= {b})"),
                     BinOp::Gt => format!("({a} > {b})"),
                     BinOp::Ge => format!("({a} >= {b})"),
-                    BinOp::And => format!("({a} && {b})"),
-                    BinOp::Or => format!("({a} || {b})"),
-                }
+                    BinOp::And | BinOp::Or => unreachable!("short-circuit"),
+                };
+                Self::in_order(sets, value)
             }
             ExprKind::Call(name, args) if self.fns.contains_key(name.as_str()) => {
-                let vs: Vec<String> = args.iter().map(|a| self.expr(a)).collect();
+                let (sets, vals) = self.operands(args);
                 let targs: Vec<Type> = match self.ck.info.targs.get(&e.pos) {
                     Some(ts) => ts.iter().map(|t| self.concrete(t)).collect(),
                     None => Vec::new(),
@@ -990,13 +1060,12 @@ impl<'a> Gen<'a> {
                         self.queue.push_back((name.clone(), targs));
                     }
                 }
-                format!("{cname}({})", vs.join(", "))
+                Self::in_order(sets, format!("{cname}({})", vals.join(", ")))
             }
             ExprKind::Call(name, args) if self.externs.contains(name.as_str()) => {
-                let vs: Vec<String> = args
-                    .iter()
-                    .map(|a| {
-                        let v = self.expr(a);
+                let (sets, vals) = self.operands(args);
+                let vals: Vec<String> = (args.iter().zip(vals))
+                    .map(|(a, v)| {
                         if self.ty_of(a) == Type::Str {
                             format!("dov_str_to_c({v})")
                         } else {
@@ -1004,12 +1073,13 @@ impl<'a> Gen<'a> {
                         }
                     })
                     .collect();
-                let call = format!("{name}({})", vs.join(", "));
-                match self.ty_of(e) {
+                let call = format!("{name}({})", vals.join(", "));
+                let value = match self.ty_of(e) {
                     Type::Str => format!("dov_str_from_c({call})"),
                     Type::I64 => format!("((int64_t){call})"),
                     _ => call,
-                }
+                };
+                Self::in_order(sets, value)
             }
             ExprKind::Call(name, args) if self.ck.bare.contains_key(name.as_str()) => {
                 let t = self.ty_of(e);
@@ -1023,11 +1093,11 @@ impl<'a> Gen<'a> {
                 if fields.is_empty() {
                     return format!("(({ct}){{ 0 }})");
                 }
-                let vals: Vec<String> = fields
-                    .iter()
-                    .map(|(f, v)| format!(".f_{f} = {}", self.expr(v)))
+                let (sets, vals) = self.operands(fields.iter().map(|(_, v)| v));
+                let vals: Vec<String> = (fields.iter().zip(vals))
+                    .map(|((f, _), v)| format!(".f_{f} = {v}"))
                     .collect();
-                format!("(({ct}){{ {} }})", vals.join(", "))
+                Self::in_order(sets, format!("(({ct}){{ {} }})", vals.join(", ")))
             }
             ExprKind::Field(b, f) => format!("({}).f_{f}", self.expr(b)),
             ExprKind::Variant(_, v, args) => {
@@ -1042,33 +1112,36 @@ impl<'a> Gen<'a> {
                 if items.is_empty() {
                     return "dov_slice_empty()".into();
                 }
-                let vals: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
-                format!(
-                    "dov_slice_lit({}, sizeof({ct}), ({ct}[]){{ {} }})",
-                    items.len(),
-                    vals.join(", ")
+                let (sets, vals) = self.operands(items);
+                let (n, vals) = (items.len(), vals.join(", "));
+                Self::in_order(
+                    sets,
+                    format!("dov_slice_lit({n}, sizeof({ct}), ({ct}[]){{ {vals} }})"),
                 )
             }
             ExprKind::Index(b, i) => {
                 let bt = self.ty_of(b);
-                let (bv, iv) = (self.expr(b), self.expr(i));
-                match bt {
+                let (sets, vals) = self.operands([&**b, &**i]);
+                let (bv, iv) = (&vals[0], &vals[1]);
+                let value = match bt {
                     Type::Str => format!("dov_str_at({bv}, {iv}, {line})"),
                     Type::Slice(el) => {
                         let ct = self.cty(&el);
                         format!("DOV_AT({ct}, {bv}, {iv}, {line})")
                     }
                     _ => unreachable!(),
-                }
+                };
+                Self::in_order(sets, value)
             }
             ExprKind::Range(b, x, y) => {
                 let bt = self.ty_of(b);
-                let (bv, xv, yv) = (self.expr(b), self.expr(x), self.expr(y));
-                if bt == Type::Str {
-                    format!("dov_str_range({bv}, {xv}, {yv}, {line})")
+                let (sets, vals) = self.operands([&**b, &**x, &**y]);
+                let f = if bt == Type::Str {
+                    "dov_str_range"
                 } else {
-                    format!("dov_range({bv}, {xv}, {yv}, {line})")
-                }
+                    "dov_range"
+                };
+                Self::in_order(sets, format!("{f}({}, {line})", vals.join(", ")))
             }
         }
     }
@@ -1096,20 +1169,26 @@ impl<'a> Gen<'a> {
                     unreachable!()
                 };
                 let ct = self.cty(&el);
-                let (xs, x) = (self.expr(&args[0]), self.expr(&args[1]));
-                format!("dov_append({xs}, sizeof({ct}), ({ct}[]){{ {x} }})")
+                let (sets, vals) = self.operands(args);
+                let (xs, x) = (&vals[0], &vals[1]);
+                Self::in_order(
+                    sets,
+                    format!("dov_append({xs}, sizeof({ct}), ({ct}[]){{ {x} }})"),
+                )
             }
             "concat" => {
                 let t = self.ty_of(e);
-                let (a, b) = (self.expr(&args[0]), self.expr(&args[1]));
-                match t {
+                let (sets, vals) = self.operands(args);
+                let (a, b) = (&vals[0], &vals[1]);
+                let value = match t {
                     Type::Str => format!("dov_str_concat({a}, {b})"),
                     Type::Slice(el) => {
                         let ct = self.cty(&el);
                         format!("dov_concat({a}, {b}, sizeof({ct}))")
                     }
                     _ => unreachable!(),
-                }
+                };
+                Self::in_order(sets, value)
             }
             "to_str" => {
                 let v = self.expr(&args[0]);

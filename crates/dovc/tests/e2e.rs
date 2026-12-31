@@ -389,6 +389,33 @@ fn generic_instance_limits() {
     assert_eq!(check(&src), (Some(0), String::new()));
 }
 
+/// C may evaluate the arguments of a call in any order, and clang goes left to right. These macros
+/// swap the parameters, so here clang takes the operands right to left. The output must not change.
+#[test]
+fn operand_order_does_not_depend_on_cc() {
+    let case = root().join("tests/golden/run/eval_order");
+    let read = |ext: &str| std::fs::read_to_string(case.with_extension(ext)).unwrap();
+    let c = dovc::compile_file(&read("dov"), "eval_order.dov").unwrap();
+    let mut swap = String::from("#include \"dov_rt.h\"\n");
+    for (ret, name, ty, last) in [
+        ("int64_t", "dov_add", "int64_t", "int32_t"),
+        ("int64_t", "dov_sub", "int64_t", "int32_t"),
+        ("dov_slice", "dov_concat", "dov_slice", "size_t"),
+    ] {
+        swap += &format!(
+            "static inline {ret} {name}_r({last} z, {ty} b, {ty} a) {{ return {name}(a, b, z); }}\n\
+             #define {name}(a, b, z) {name}_r(z, b, a)\n"
+        );
+    }
+    // Swaps the prototype and the definition too.
+    swap += "#define dov_fn_three(a, b, c) dov_fn_three_r(c, b, a)\n";
+    let exe = dovc::scratch_dir().unwrap().join("swapped");
+    dovc::build_c(&c.replace("#include \"dov_rt.h\"\n", &swap), &exe, &[]).unwrap();
+    let o = std::process::Command::new(&exe).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&o.stdout), read("stdout"));
+    assert_eq!(String::from_utf8_lossy(&o.stderr), read("stderr"));
+}
+
 /// (exit code, stdout, stderr) of one `dovc` call.
 fn outcome(args: &[&str]) -> (Option<i32>, String, String) {
     let o = dovc(args);
