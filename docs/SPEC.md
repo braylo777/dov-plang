@@ -562,7 +562,8 @@ fn first<T>(xs: [T]) -> Option<T> {
   `let xs: [i64] = empty();` are fine. Every type must be known at the end of each function body.
 - Written types must have the right number of type arguments: `Option<i64>`, not `Option`.
 - **Monomorphization.** The compiler emits one C function per concrete instance that the program
-  reaches (`dov_fn_first__l` for `first<i64>`), and one C type per concrete struct or enum instance.
+  reaches (`dov_gfn_5first_l` for `first<i64>`; the 5 is the length of the name), and one C type per
+  concrete struct or enum instance.
   A generic function that is never called is checked but not emitted.
 
 ## 20. The prelude

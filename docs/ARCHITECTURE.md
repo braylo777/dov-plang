@@ -215,8 +215,9 @@ What to notice:
 - **Strict C.** `(void)x;` lines and `DOV_UNUSED` keep `-Wall -Wextra -Werror` quiet for code that
   is legal .dov but unused. Every golden program's C is built that way, and with ASan/UBSan.
 
-Generic functions are emitted once per concrete instance: `first<i64>` becomes `dov_fn_first__l`,
-`first<str>` becomes `dov_fn_first__s`. Codegen keeps a work queue of instances that the reachable
+Generic functions are emitted once per concrete instance: `first<i64>` becomes `dov_gfn_5first_l`,
+`first<str>` becomes `dov_gfn_5first_s`. The prefix `dov_gfn_` and the length of the name keep these names
+apart from `dov_fn_<name>`, the name of each non-generic function. Codegen keeps a work queue of instances that the reachable
 code calls, starting from every non-generic function and handler.
 
 ## 7. The compiler pipeline

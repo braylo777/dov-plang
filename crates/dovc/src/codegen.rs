@@ -327,12 +327,14 @@ impl<'a> Gen<'a> {
 
     // ---------- program ----------
 
+    /// `dov_fn_<name>`, or `dov_gfn_<length><name>_<types>` for a generic instance. The 2 prefixes
+    /// differ, so `first<i64>` and a function that the program names `first__l` cannot clash.
     fn fn_cname(name: &str, targs: &[Type]) -> String {
         if targs.is_empty() {
             format!("dov_fn_{name}")
         } else {
             let m: String = targs.iter().map(mangle).collect();
-            format!("dov_fn_{name}__{m}")
+            format!("dov_gfn_{}{name}_{m}", name.len())
         }
     }
 

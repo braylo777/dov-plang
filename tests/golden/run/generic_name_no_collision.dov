@@ -1,0 +1,21 @@
+// `first<i64>` and `first__l` are 2 functions. Each call must reach its own one.
+fn first<T>(x: T) -> i64 {
+    return 1;
+}
+
+fn first__l(x: i64) -> i64 {
+    return 2;
+}
+
+fn id<T>(x: T) -> T {
+    return x;
+}
+
+fn id__s(x: str) -> str {
+    return concat(x, "!");
+}
+
+fn main() {
+    print(first(1), first__l(1));
+    print(id("a"), id__s("a"));
+}
