@@ -1,0 +1,5 @@
+tests/golden/fail/generic_type_doubles.dov:9:9: error: the type arguments of `Two` have more than 1000 parts
+  |
+9 |         f(Two { a: x, b: x }, n - 1);
+  |         ^
+  = hint: each new type argument needs its own copy; a generic item that uses itself with a larger type, such as `[T]`, needs endless copies

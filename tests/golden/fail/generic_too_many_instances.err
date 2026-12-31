@@ -1,0 +1,5 @@
+tests/golden/fail/generic_too_many_instances.dov:4:9: error: the program needs more than 10000 generic functions and types
+  |
+4 |         f([x], n - 1);
+  |         ^
+  = hint: each new type argument needs its own copy; a generic item that uses itself with a larger type, such as `[T]`, needs endless copies

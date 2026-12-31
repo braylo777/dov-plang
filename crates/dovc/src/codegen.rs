@@ -7,8 +7,26 @@
 
 use crate::ast::*;
 use crate::check::{subst, Checked};
+use crate::diag::{Diag, Pos, Result};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write;
+
+/// Limits of generic instances. A generic item that uses itself with a larger type needs endless
+/// instances, so without a limit `dovc` would not stop.
+const MAX_TYPE_DEPTH: usize = 64;
+const MAX_TYPE_PARTS: usize = 1_000;
+const MAX_INSTANCES: usize = 10_000;
+
+/// How deep `t` nests, and how many types it is made of.
+fn measure(t: &Type) -> (usize, usize) {
+    let inner = match t {
+        Type::Slice(x) => std::slice::from_ref(&**x),
+        _ => t.args(),
+    };
+    inner.iter().map(measure).fold((1, 1), |(d, n), (di, ni)| {
+        (d.max(di + 1), n.saturating_add(ni))
+    })
+}
 
 /// Quote a string as a C literal. Non-printable and non-ASCII bytes become octal escapes.
 pub fn c_str(s: &str) -> String {
@@ -101,9 +119,15 @@ struct Gen<'a> {
     /// Field names of the agent whose handler is being emitted.
     fields: HashSet<String>,
     indent: usize,
+    /// Position of the code being emitted, and the first instance limit that it passed.
+    at: Pos,
+    err: Option<Diag>,
+    /// Number of generic functions and types emitted so far.
+    instances: usize,
 }
 
-pub fn generate(ck: &Checked) -> String {
+/// The C program, or an error if it needs too many or too large generic instances.
+pub fn generate(ck: &Checked) -> Result<String> {
     let mut g = Gen {
         ck,
         fns: HashMap::new(),
@@ -122,6 +146,9 @@ pub fn generate(ck: &Checked) -> String {
         fresh: 0,
         fields: HashSet::new(),
         indent: 0,
+        at: Pos::default(),
+        err: None,
+        instances: 0,
     };
     for it in &ck.prog.items {
         match it {
@@ -140,7 +167,8 @@ pub fn generate(ck: &Checked) -> String {
             _ => {}
         }
     }
-    g.program()
+    let c = g.program();
+    g.err.map_or(Ok(c), Err)
 }
 
 impl<'a> Gen<'a> {
@@ -159,6 +187,29 @@ impl<'a> Gen<'a> {
     fn tmp(&mut self, what: &str) -> String {
         self.fresh += 1;
         format!("dov_{what}{}", self.fresh)
+    }
+
+    /// May the instance of `name` with these type arguments be emitted? If not, record the error.
+    fn within_limits(&mut self, name: &str, targs: &[Type]) -> bool {
+        if targs.is_empty() {
+            return true;
+        }
+        let sizes = targs.iter().map(measure);
+        let (depth, parts) = sizes.fold((0, 0), |(d, n), (di, ni)| (d.max(di), n + ni));
+        let msg = if depth > MAX_TYPE_DEPTH {
+            format!("the type arguments of `{name}` nest more than {MAX_TYPE_DEPTH} levels deep")
+        } else if parts > MAX_TYPE_PARTS {
+            format!("the type arguments of `{name}` have more than {MAX_TYPE_PARTS} parts")
+        } else if self.instances == MAX_INSTANCES {
+            format!("the program needs more than {MAX_INSTANCES} generic functions and types")
+        } else {
+            self.instances += 1;
+            return self.err.is_none();
+        };
+        let hint = "each new type argument needs its own copy; a generic item that uses itself \
+                    with a larger type, such as `[T]`, needs endless copies";
+        self.err.get_or_insert(Diag::new(self.at, msg, hint));
+        false
     }
 
     // ---------- types ----------
@@ -187,11 +238,20 @@ impl<'a> Gen<'a> {
             }
             Type::Struct(n, args) | Type::Enum(n, args) => {
                 let name = format!("dov_t_{}", mangle(&t));
-                if self.type_set.insert(name.clone()) {
+                if !self.type_set.contains(&name) && self.within_limits(n, args) {
+                    self.type_set.insert(name.clone());
                     self.types.push((name.clone(), t.clone()));
-                    for m in self.members(n, args, matches!(t, Type::Enum(..))) {
+                    let is_enum = matches!(t, Type::Enum(..));
+                    let decl = if is_enum {
+                        self.enums[n.as_str()].pos
+                    } else {
+                        self.structs[n.as_str()].pos
+                    };
+                    let outer = std::mem::replace(&mut self.at, decl);
+                    for m in self.members(n, args, is_enum) {
                         self.cty(&m);
                     }
+                    self.at = outer;
                 }
                 name
             }
@@ -459,6 +519,9 @@ impl<'a> Gen<'a> {
             }
         }
         while let Some((name, targs)) = self.queue.pop_front() {
+            if self.err.is_some() {
+                break;
+            }
             let f = self.fns[name.as_str()];
             let b = self.function(f, &targs);
             bodies.push_str(&b);
@@ -510,6 +573,7 @@ impl<'a> Gen<'a> {
             .cloned()
             .zip(targs.iter().cloned())
             .collect();
+        self.at = f.pos;
         let name = Self::fn_cname(&f.name, targs);
         let ret = self.cty(&f.ret);
         let ps = self.params(&f.params, "");
@@ -617,6 +681,7 @@ impl<'a> Gen<'a> {
     }
 
     fn stmt(&mut self, s: &Stmt) {
+        self.at = s.pos;
         match &s.kind {
             StmtKind::Let {
                 name,
@@ -918,8 +983,12 @@ impl<'a> Gen<'a> {
                     None => Vec::new(),
                 };
                 let cname = Self::fn_cname(name, &targs);
-                if !targs.is_empty() && self.queued.insert(cname.clone()) {
-                    self.queue.push_back((name.clone(), targs));
+                if !targs.is_empty() && !self.queued.contains(&cname) {
+                    self.at = e.pos;
+                    if self.within_limits(name, &targs) {
+                        self.queued.insert(cname.clone());
+                        self.queue.push_back((name.clone(), targs));
+                    }
                 }
                 format!("{cname}({})", vs.join(", "))
             }

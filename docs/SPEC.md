@@ -565,6 +565,10 @@ fn first<T>(xs: [T]) -> Option<T> {
   reaches (`dov_gfn_5first_l` for `first<i64>`; the 5 is the length of the name), and one C type per
   concrete struct or enum instance.
   A generic function that is never called is checked but not emitted.
+- **Instance limits.** A generic item that uses itself with a larger type, such as `f` that calls `f([x])`,
+  would need endless instances. So these are compile errors, also in `dovc check`: a type argument that
+  nests more than 64 levels deep, type arguments of one instance with more than 1,000 parts together,
+  and more than 10,000 generic functions and types in one program.
 
 ## 20. The prelude
 

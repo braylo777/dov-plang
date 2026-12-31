@@ -1,0 +1,5 @@
+tests/golden/fail/generic_fn_grows_forever.dov:4:9: error: the type arguments of `f` nest more than 64 levels deep
+  |
+4 |         f([x], n - 1);
+  |         ^
+  = hint: each new type argument needs its own copy; a generic item that uses itself with a larger type, such as `[T]`, needs endless copies

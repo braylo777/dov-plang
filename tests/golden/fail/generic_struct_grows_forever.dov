@@ -1,0 +1,9 @@
+struct N<T> {
+    v: T,
+    kids: [N<[T]>],
+}
+
+fn main() {
+    let n = N { v: 1, kids: [] };
+    print(n.v);
+}

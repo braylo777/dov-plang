@@ -365,6 +365,30 @@ fn deep_nesting_is_a_diagnostic() {
     assert_eq!(check("check", &src), (Some(0), String::new()));
 }
 
+#[test]
+fn generic_instance_limits() {
+    let check = |src: &str| {
+        let o = dovc(&["check", &temp_src("limits.dov", src)]);
+        (
+            o.status.code(),
+            String::from_utf8_lossy(&o.stderr).into_owned(),
+        )
+    };
+    // The type argument of `id` nests 64 levels, then 65.
+    let deep = |n: usize| {
+        let t = format!("{}i64{}", "[".repeat(n - 1), "]".repeat(n - 1));
+        format!("fn id<T>(x: T) -> T {{ return x; }} fn main() {{ let x: {t} = id([]); }}")
+    };
+    assert_eq!(check(&deep(64)), (Some(0), String::new()));
+    let (code, err) = check(&deep(65));
+    assert_eq!(code, Some(1), "{err}");
+    assert!(err.contains("nest more than 64 levels deep"), "{err}");
+    // Functions without type parameters do not count.
+    let plain: String = (0..10_050).map(|i| format!("fn f{i}() {{}}\n")).collect();
+    let src = format!("{plain}fn main() {{ let x = Some(1); }}");
+    assert_eq!(check(&src), (Some(0), String::new()));
+}
+
 /// (exit code, stdout, stderr) of one `dovc` call.
 fn outcome(args: &[&str]) -> (Option<i32>, String, String) {
     let o = dovc(args);
