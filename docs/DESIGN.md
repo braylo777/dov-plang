@@ -60,8 +60,8 @@ Comments: `// ...`. Integers allow `_` separators.
 - v0.1 targets LP64 platforms (macOS, Linux 64-bit). A static assert enforces it.
 
 ## Known v0.1 limits
-- Call arguments and binary operands with side effects follow C order of evaluation (unspecified;
-  SPEC.md §8). A later version lowers them left to right.
+- Call arguments and binary operands followed the C order of evaluation, which is unspecified. This limit
+  is gone: they now run left to right (SPEC.md §8).
 - Strings are literals only; no concatenation or heap strings yet.
 - One file per program; no modules.
 - `extern "C"` prototypes are trusted: `i64` maps to C `long`. Declaring a C function with the wrong

@@ -40,7 +40,7 @@ Needs Rust (stable) and a C compiler (`cc`/clang/gcc). No npm, no LLVM install, 
 cargo build --release
 ./target/release/dovc run examples/hello.dov          # Hello, .dov!
 ./target/release/dovc run examples/json.dov           # a JSON parser and printer in .dov
-make examples                                         # runs all 12 examples against snapshots
+make examples                                         # runs all 13 examples against snapshots
 ```
 
 Commands: `dovc check <file.dov>`, `dovc emit-c <file.dov>`, `dovc build <file.dov> [-o out]`,
@@ -97,7 +97,8 @@ Generated from [`results/metrics.json`](results/metrics.json) by `scripts/readme
 
 `bench/run.py` times 4 versions of each kernel: `.dov`, plain C, C with the same checks as `.dov`
 (`*_checked.c`), and Rust (`-C opt-level=2 -C overflow-checks=on`). The C versions use `-O2`. After one
-warm-up run it does 30 rounds. Each round runs all 4 versions, one after the other. It reports the
+warm-up run it does 30 rounds. Each round runs all 4 versions, one after the other, and an empty C
+program that shows the cost of a process start. It reports the
 median time, the ratio to plain C with a 95% bootstrap interval, and the peak memory. All raw samples
 are in [`results/bench.json`](results/bench.json). In `slices`, `.dov` never frees memory; the C and Rust
 versions do.

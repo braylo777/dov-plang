@@ -4,7 +4,7 @@ Goal: a language people can install in one line, build real projects on, and tru
 Today (v0.1): `dovc` (Rust, ~2.4K LOC) compiles `.dov` → C11; `let`/`var`, agents + `send`, safe arithmetic, `extern "C"` FFI; 35 tests; 3 examples.
 
 ## North-star rules
-1. **Immutable by default, agents not threads, no UB.** Never trade these for features.
+1. **Immutable by default, agents not threads, checked arithmetic.** Never trade these for features.
 2. **C11 output stays the backend through 1.0.** It runs everywhere a C compiler runs. LLVM is post-1.0.
 3. **Zero required dependencies** for users: one binary + a C compiler.
 4. **Every feature ships with spec text, tests and a doc page.**
@@ -30,7 +30,7 @@ Total to 1.0: about 6–8 months solo with Claude Code; faster with 1–2 contri
 3. **dov-kv**: an immutable, append-only key-value store with agent-per-shard. (Shows systems-level performance.)
 
 ## Positioning
-- One line: "C-level speed, agent-level safety: immutable by default, no data races, no UB."
+- One line: "C-level speed, agent-level safety: immutable by default, no data races, checked arithmetic."
 - Audience: systems + AI-agent builders who want C interop without C's footguns.
 - Proof assets: benchmarks vs C/Rust/Go on the 3 flagships; "why .dov" page; talks (fits the Digital Sovereignty keynote).
 

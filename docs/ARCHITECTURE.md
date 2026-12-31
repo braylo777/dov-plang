@@ -22,7 +22,7 @@ behavior on simple mistakes such as integer overflow or an out-of-range index.
   cannot change heap data (string bytes, slice items) after it is made. C code gets copies of strings,
   so a C call that stays inside its buffers cannot change it either.
 - **Agents, not threads.** State lives inside an `agent`. Other code reaches it only by `send`ing a
-  message that holds copies of values. Nothing mutable is ever shared, so there are no data races
+  message that holds copies of values. No program variable is ever shared, so there are no data races
   and no locks.
 - **Checked arithmetic and indexing.** Overflow, division by zero and out-of-bounds indexes stop the
   program with a clear panic. There is no null: absence is `Option<T>`, failure is `Result<T, E>`.
@@ -113,8 +113,7 @@ Consequences:
 - Handlers never run at the same time, so an agent's fields need no lock.
 - No two agents share mutable state: a message holds copies, and heap data inside is immutable.
 - Messages are delivered in the order they were sent, on every run. The output is the same too, unless
-  C calls return other results or the program depends on the unspecified operand order
-  ([SPEC.md §8](SPEC.md#8-expressions)).
+  C calls return other results.
 
 The runtime is one thread, so the generated programs are data-race free by construction. CI also
 builds the four agent examples with `-fsanitize=thread` and checks their output
@@ -122,7 +121,9 @@ builds the four agent examples with `-fsanitize=thread` and checks their output
 TSan on 1 thread is a smoke test.
 There is no second thread to race with, so a clean run is weak evidence; the argument for no data
 races is the single thread and the copied messages. A multi-threaded scheduler is later work; the
-language rules above were chosen so that it can be added without changing program meaning.
+language rules above were chosen so that it can be added without changing program meaning. In the
+runtime, `append` must change first: it writes into a buffer that two agents can share, and that is
+safe only on one thread.
 
 ## 6. C11 lowering, a worked example
 
@@ -212,13 +213,18 @@ What to notice:
   end handles leaving the block normally.
 - **Checked arithmetic.** `*` becomes `dov_mul(a, b, line)`, an inline function in `dov_rt.h` that
   panics on overflow with the source line. Index and range operations call similar inline checks.
+- **Operand order.** C may evaluate the operands of one expression in any order; .dov goes left to right.
+  When two or more operands can print, panic or call, each of these goes to a temporary first:
+  `f(a(), b())` becomes `(dov_x1 = dov_fn_a(), dov_x2 = dov_fn_b(), dov_fn_f(dov_x1, dov_x2))`.
 - **Strict C.** `(void)x;` lines and `DOV_UNUSED` keep `-Wall -Wextra -Werror` quiet for code that
   is legal .dov but unused. Every golden program's C is built that way, and with ASan/UBSan.
 
 Generic functions are emitted once per concrete instance: `first<i64>` becomes `dov_gfn_5first_l`,
 `first<str>` becomes `dov_gfn_5first_s`. The prefix `dov_gfn_` and the length of the name keep these names
 apart from `dov_fn_<name>`, the name of each non-generic function. Codegen keeps a work queue of instances that the reachable
-code calls, starting from every non-generic function and handler.
+code calls, starting from every non-generic function and handler. A generic item that uses itself with a
+larger type would fill the queue without end, so codegen stops with an error at fixed limits
+([SPEC.md §19](SPEC.md#19-generics)). `dovc check` runs codegen too, so it finds the same error.
 
 ## 7. The compiler pipeline
 
