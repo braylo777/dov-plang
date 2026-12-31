@@ -1,13 +1,13 @@
 {
   "version": "0.3.0",
-  "tests": 402,
+  "tests": 410,
   "tests_failed": 0,
   "examples": 13,
-  "golden_run": 140,
-  "golden_fail": 150,
+  "golden_run": 142,
+  "golden_fail": 154,
   "golden_fmt": 25,
   "deps": 0,
-  "loc_rust": 5321,
+  "loc_rust": 5455,
   "loc_rust_rule": "non-blank, non-comment lines in crates/dovc/src/*.rs",
   "bench": {
     "runs": 30,
@@ -25,139 +25,219 @@
     },
     "compile": {
       "lines": 10068,
-      "emit_c_ms": 25.8,
-      "ms_per_1k_lines": 2.56
+      "emit_c_ms": 25.2,
+      "ms_per_1k_lines": 2.51
     },
     "kernels": {
       "fib": {
-        "dov_ms": 13.9,
-        "c_ms": 11.1,
-        "c_checked_ms": 13.5,
-        "rust_ms": 13.9,
-        "ratio": 1.25,
+        "dov_ms": 12.9,
+        "c_ms": 10.6,
+        "c_checked_ms": 12.9,
+        "rust_ms": 13.4,
+        "ratio": 1.22,
         "ratios": {
-          "dov": 1.25,
-          "c_checked": 1.217,
-          "rust": 1.251
+          "dov": 1.223,
+          "c_checked": 1.221,
+          "rust": 1.27
         },
         "ratio_ci95": {
           "dov": [
-            1.223,
-            1.273
+            1.194,
+            1.258
           ],
           "c_checked": [
-            1.186,
-            1.236
+            1.19,
+            1.25
           ],
           "rust": [
-            1.216,
-            1.279
+            1.243,
+            1.298
+          ]
+        },
+        "empty_ms": 2.8,
+        "net_ratios": {
+          "dov": 1.304,
+          "c_checked": 1.302,
+          "rust": 1.369
+        },
+        "net_ratio_ci95": {
+          "dov": [
+            1.265,
+            1.356
+          ],
+          "c_checked": [
+            1.257,
+            1.35
+          ],
+          "rust": [
+            1.332,
+            1.415
           ]
         },
         "peak_kb": {
-          "dov": 1376,
-          "c": 1360,
-          "c_checked": 1360,
+          "dov": 1360,
+          "c": 1344,
+          "c_checked": 1344,
           "rust": 1552
         },
         "output": "2178309"
       },
       "primes": {
-        "dov_ms": 18.3,
-        "c_ms": 18.6,
-        "c_checked_ms": 18.3,
-        "rust_ms": 18.9,
-        "ratio": 0.99,
+        "dov_ms": 17.2,
+        "c_ms": 17.7,
+        "c_checked_ms": 17.2,
+        "rust_ms": 17.9,
+        "ratio": 0.97,
         "ratios": {
-          "dov": 0.986,
-          "c_checked": 0.981,
-          "rust": 1.015
+          "dov": 0.97,
+          "c_checked": 0.975,
+          "rust": 1.011
         },
         "ratio_ci95": {
           "dov": [
-            0.978,
-            1.004
+            0.955,
+            0.981
           ],
           "c_checked": [
-            0.973,
-            0.995
+            0.965,
+            0.986
           ],
           "rust": [
-            1.007,
-            1.032
+            1.002,
+            1.025
+          ]
+        },
+        "empty_ms": 3.1,
+        "net_ratios": {
+          "dov": 0.964,
+          "c_checked": 0.969,
+          "rust": 1.013
+        },
+        "net_ratio_ci95": {
+          "dov": [
+            0.945,
+            0.977
+          ],
+          "c_checked": [
+            0.957,
+            0.983
+          ],
+          "rust": [
+            1.002,
+            1.031
           ]
         },
         "peak_kb": {
-          "dov": 1392,
-          "c": 1360,
-          "c_checked": 1360,
-          "rust": 1552
+          "dov": 1360,
+          "c": 1328,
+          "c_checked": 1344,
+          "rust": 1536
         },
         "output": "25997"
       },
       "collatz": {
-        "dov_ms": 113.8,
-        "c_ms": 83.2,
-        "c_checked_ms": 116.5,
-        "rust_ms": 110.8,
-        "ratio": 1.37,
+        "dov_ms": 109.3,
+        "c_ms": 80.2,
+        "c_checked_ms": 112.3,
+        "rust_ms": 106.8,
+        "ratio": 1.36,
         "ratios": {
-          "dov": 1.368,
-          "c_checked": 1.4,
+          "dov": 1.363,
+          "c_checked": 1.401,
           "rust": 1.332
         },
         "ratio_ci95": {
           "dov": [
-            1.363,
-            1.376
+            1.351,
+            1.369
           ],
           "c_checked": [
-            1.397,
-            1.404
+            1.388,
+            1.408
           ],
           "rust": [
-            1.327,
+            1.32,
             1.338
           ]
         },
+        "empty_ms": 3.4,
+        "net_ratios": {
+          "dov": 1.379,
+          "c_checked": 1.418,
+          "rust": 1.346
+        },
+        "net_ratio_ci95": {
+          "dov": [
+            1.366,
+            1.385
+          ],
+          "c_checked": [
+            1.404,
+            1.426
+          ],
+          "rust": [
+            1.334,
+            1.353
+          ]
+        },
         "peak_kb": {
-          "dov": 1392,
-          "c": 1344,
-          "c_checked": 1360,
-          "rust": 1552
+          "dov": 1376,
+          "c": 1328,
+          "c_checked": 1344,
+          "rust": 1536
         },
         "output": "410011 448"
       },
       "slices": {
-        "dov_ms": 10.7,
-        "c_ms": 7.2,
-        "c_checked_ms": 8.1,
-        "rust_ms": 9.9,
-        "ratio": 1.49,
+        "dov_ms": 8.9,
+        "c_ms": 5.9,
+        "c_checked_ms": 6.9,
+        "rust_ms": 8.6,
+        "ratio": 1.5,
         "ratios": {
-          "dov": 1.486,
-          "c_checked": 1.128,
-          "rust": 1.38
+          "dov": 1.502,
+          "c_checked": 1.162,
+          "rust": 1.455
         },
         "ratio_ci95": {
           "dov": [
-            1.412,
-            1.523
+            1.48,
+            1.53
           ],
           "c_checked": [
-            1.095,
-            1.154
+            1.143,
+            1.179
           ],
           "rust": [
-            1.341,
-            1.405
+            1.433,
+            1.486
+          ]
+        },
+        "empty_ms": 2.8,
+        "net_ratios": {
+          "dov": 1.945,
+          "c_checked": 1.305,
+          "rust": 1.857
+        },
+        "net_ratio_ci95": {
+          "dov": [
+            1.895,
+            2.013
+          ],
+          "c_checked": [
+            1.266,
+            1.345
+          ],
+          "rust": [
+            1.808,
+            1.929
           ]
         },
         "peak_kb": {
-          "dov": 33696,
-          "c": 19168,
-          "c_checked": 19168,
-          "rust": 19376
+          "dov": 33664,
+          "c": 19152,
+          "c_checked": 19152,
+          "rust": 19360
         },
         "output": "2000000 999000000"
       }
@@ -166,7 +246,7 @@
     "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
     "machine": "Darwin arm64 Apple M2 Pro"
   },
-  "generated_at": "2026-12-26T18:30:38Z",
-  "git_sha": "8385895",
+  "generated_at": "2026-12-31T09:25:08Z",
+  "git_sha": "871a73f",
   "machine": "Darwin arm64 Apple M2 Pro"
 }
